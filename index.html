@@ -437,7 +437,7 @@ let me = null, friend = null, stops = [], stopDm = null, newName = "";
 const pending = { invites: false, requests: false };
 let replyTo = "", lastSeen = {};
 let friends = {}, presence = {}, watching = {}, myConn = null;
-const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch" };
+const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch", race: "Car Racing" };
 const dot = uid => presence[uid] ? "🟢" : "⚪";
 
 function when(ms) {
@@ -556,7 +556,9 @@ async function start(user) {
 
 async function accept(uid, kind, code) {
   await remove(at("invites/" + me.uid + "/" + uid));
-  if (kind === "chess") {
+  if (kind === "race") {
+    window.openRace(); window.joinRace(code);
+  } else if (kind === "chess") {
     window.openChess(); $("cnet").click(); $("ccode").value = code; $("cjoin").click();
   } else if (kind === "watch") {
     go("watch");
@@ -645,7 +647,7 @@ $("dmForm").onsubmit = e => {
 $("replyCancel").onclick = () => setReply("");
 
 async function invite(kind, to) {
-  const create = { ttt: window.createRoom, chess: window.createChess, watch: window.createWatch }[kind];
+  const create = { ttt: window.createRoom, chess: window.createChess, watch: window.createWatch, race: window.createRace }[kind];
   const code = await create();
   if (code) set(at("invites/" + to + "/" + me.uid), { code, game: kind, name: me.name })
     .catch(e => alert("Invite nahi gaya: " + e.message));
@@ -1053,6 +1055,284 @@ q("wleave").onclick = () => {
   say("Room chhod diya");
 };
 // === FILE KHATAM ===
+</script>
+<script type="module">
+// RYNOX Car Racing: computer, 2 player aur online
+const q = id => document.getElementById(id);
+const SDK = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
+const GOAL = 3000, SPEED = 180, GAP = 170, ROWS = Math.floor(GOAL / GAP);
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #rcanvas{display:block;width:100%;max-width:340px;height:46vh;margin:6px auto;border-radius:14px;background:#15122a}
+  .pads{display:flex;gap:12px;justify-content:center}
+  .pad{display:flex;gap:6px;flex:1;max-width:170px}
+  .pad button{flex:1;padding:14px 0;font-size:22px;border-radius:14px;background:#7c3aed;touch-action:manipulation;user-select:none}
+  #rmsgs{height:7vh;overflow-y:auto;font-size:14px}
+  #rlobby{flex-wrap:wrap}
+</style>`);
+
+q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="race">
+  <button id="rback" style="display:block;color:#c084fc">← Games</button>
+  <div class="modes" style="display:flex;gap:6px;justify-content:center">
+    <button id="rtwo">👥 2 Player</button><button id="rcpu">🤖 Computer</button><button id="rnet">🌐 Online</button>
+  </div>
+  <div id="rlobby" class="line hide" style="margin:8px 0 0">
+    <button class="main" id="rcreate">Room banao</button>
+    <input class="field" id="rcode" inputmode="numeric" maxlength="6" placeholder="Code">
+    <button class="main" id="rjoin">Join</button>
+    <div class="pick" data-kind="race"></div>
+  </div>
+  <p style="margin:6px 0 0"><b id="rstatus"></b></p>
+  <canvas id="rcanvas" width="340" height="420"></canvas>
+  <div class="pads">
+    <div class="pad"><button data-car="0" data-dir="-1">◀</button><button data-car="0" data-dir="1">▶</button></div>
+    <div class="pad hide" id="rpad2"><button data-car="1" data-dir="-1">◀</button><button data-car="1" data-dir="1">▶</button></div>
+  </div>
+  <button class="main" id="rstart" style="margin-top:8px">🏁 Race shuru</button>
+  <div class="chatbox hide" id="rchat" style="margin-top:8px">
+    <div id="rmsgs"></div>
+    <form id="rform" class="line" style="margin:0">
+      <input class="field" id="rmsg" placeholder="Message likho..." autocomplete="off" maxlength="200">
+      <button class="main">Bhejo</button>
+    </form>
+  </div>
+</section>`);
+
+const ctx = q("rcanvas").getContext("2d");
+let mode = "cpu", net = null, cars, rocks, startAt = 0, running = false, frame, last = 0;
+const say = text => q("rstatus").textContent = text;
+const serverNow = () => Date.now() + (net?.offset || 0);
+
+// Ek hi seed se dono phones par same rukawatein banti hain
+function makeRocks(seed) {
+  let x = seed;
+  return Array.from({ length: ROWS - 1 }, (_, i) => {
+    x = (x * 48271) % 2147483647;
+    return { at: (i + 2) * GAP, lane: x % 3 };
+  });
+}
+const newCar = () => ({ lane: 1, dist: 0, slow: 0, done: 0, hit: new Set() });
+const names = () => mode === "two" ? ["Player 1", "Player 2"] : mode === "cpu" ? ["Aap", "Computer"] : ["Aap", "Dost"];
+
+function draw() {
+  ctx.clearRect(0, 0, 340, 420);
+  cars.forEach((car, i) => {
+    const left = i * 175, lane = 55;
+    ctx.fillStyle = "#24203d";
+    ctx.fillRect(left, 0, 165, 420);
+    ctx.strokeStyle = "#ffffff30";
+    ctx.setLineDash([18, 18]);
+    ctx.lineDashOffset = -car.dist;
+    for (const n of [1, 2]) {
+      ctx.beginPath(); ctx.moveTo(left + n * lane, 0); ctx.lineTo(left + n * lane, 420); ctx.stroke();
+    }
+    ctx.textAlign = "center";
+    ctx.font = "30px sans-serif";
+    for (const rock of rocks) {
+      const y = 340 - (rock.at - car.dist);
+      if (y > -30 && y < 450) ctx.fillText("🚧", left + rock.lane * lane + 27, y);
+    }
+    const finish = 340 - (GOAL - car.dist);
+    if (finish > -20) ctx.fillText("🏁🏁🏁", left + 82, finish);
+    ctx.fillStyle = car.slow > 0 ? "#f43f5e" : i ? "#22d3ee" : "#c084fc";
+    ctx.fillRect(left + car.lane * lane + 14, 318, 27, 48);
+    ctx.fillStyle = "#0a0914";
+    ctx.fillRect(left + car.lane * lane + 18, 328, 19, 12);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 14px sans-serif";
+    ctx.fillText(names()[i] + " " + Math.min(100, Math.floor(car.dist / GOAL * 100)) + "%", left + 82, 18);
+  });
+}
+
+function drive(car, dt, t) {
+  if (car.done) return;
+  car.slow = Math.max(0, car.slow - dt);
+  car.dist += SPEED * (car.slow > 0 ? 0.35 : 1) * dt;
+  for (const rock of rocks) {
+    if (!car.hit.has(rock.at) && rock.lane === car.lane && Math.abs(rock.at - car.dist) < 30) {
+      car.hit.add(rock.at);
+      car.slow = 1;
+    }
+  }
+  if (car.dist >= GOAL) car.done = t;
+}
+
+function computer(car, dt) {
+  const ahead = rocks.find(r => r.at > car.dist + 20 && r.at - car.dist < 90);
+  // kabhi-kabhi chook jata hai, taaki aap jeet sako
+  if (ahead && ahead.lane === car.lane && Math.random() < dt * 6) car.lane = car.lane === 1 ? (Math.random() < .5 ? 0 : 2) : 1;
+}
+
+function result() {
+  const [a, b] = cars;
+  if (!a.done && !b.done) return false;
+  if (mode === "net" && !b.done) { say("Aap pahunch gaye! Dost ka wait..."); return false; }
+  const aWins = a.done && (!b.done || a.done <= b.done);
+  say(mode === "two" ? names()[aWins ? 0 : 1] + " jeet gaya! 🏆"
+    : aWins ? "Aap jeet gaye! 🏆" : names()[1] + " jeet gaya!");
+  return true;
+}
+
+function loop(now) {
+  if (!running || !q("race").classList.contains("on")) { running = false; return; }
+  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  last = now;
+  const t = serverNow() - startAt;
+  if (t < 0) say("Taiyar... " + Math.ceil(-t / 1000));
+  else {
+    say("Bhago! 🏎️");
+    drive(cars[0], dt, t);
+    if (mode !== "net") {
+      if (mode === "cpu") computer(cars[1], dt);
+      drive(cars[1], dt, t);
+    }
+    net?.push();
+    if (result()) { running = false; net?.push(true); }
+  }
+  draw();
+  if (running) frame = requestAnimationFrame(loop);
+}
+
+function begin(seed, at) {
+  cancelAnimationFrame(frame);
+  cars = [newCar(), newCar()];
+  rocks = makeRocks(seed);
+  startAt = at;
+  running = true;
+  last = 0;
+  frame = requestAnimationFrame(loop);
+}
+
+function idle(text) {
+  cancelAnimationFrame(frame);
+  running = false;
+  cars = [newCar(), newCar()];
+  rocks = makeRocks(1);
+  draw();
+  say(text);
+}
+
+function setMode(next) {
+  net?.stop();
+  net = null;
+  mode = next;
+  for (const [id, m] of [["rtwo", "two"], ["rcpu", "cpu"], ["rnet", "net"]]) q(id).classList.toggle("on", m === next);
+  q("rlobby").classList.toggle("hide", next !== "net");
+  q("rchat").classList.toggle("hide", next !== "net");
+  q("rpad2").classList.toggle("hide", next !== "two");
+  q("rmsgs").replaceChildren();
+  idle(next === "net" ? "Dost ko bulao ya code dalo" : "◀ ▶ se rukawat se bacho");
+}
+
+function steer(i, dir) {
+  if (cars[i]) cars[i].lane = Math.max(0, Math.min(2, cars[i].lane + dir));
+  if (!running) draw();
+}
+
+async function firebase() {
+  const [{ getApp }, db, { getAuth }] = await Promise.all(
+    ["app", "database", "auth"].map(x => import(SDK + x + ".js")));
+  if (!getAuth(getApp()).currentUser) throw new Error("pehle Chat tab me login karo");
+  return { ...db, database: db.getDatabase(getApp()) };
+}
+
+function enter(fb, code, me) {
+  const at = path => fb.ref(fb.database, "rooms/" + code + path);
+  const fail = e => say("Error: " + e.message);
+  const other = me === "host" ? "guest" : "host";
+  let sent = 0, round = 0, stops = [];
+  net = {
+    offset: 0,
+    push(force) {
+      if (!force && Date.now() - sent < 120) return;
+      sent = Date.now();
+      const c = cars[0];
+      fb.set(at("/cars/" + me), { round, lane: c.lane, dist: Math.round(c.dist), done: c.done }).catch(fail);
+    },
+    start: () => fb.set(at("/race"), { seed: 1 + Math.floor(Math.random() * 1e6), at: serverNow() + 4000 }).catch(fail),
+    send: text => fb.push(at("/chat"), { from: me, text }).catch(fail),
+    stop: () => stops.forEach(stop => stop())
+  };
+  q("rlobby").classList.add("hide");
+  say(me === "host" ? "Code " + code + " · dost ka wait..." : "Jud gaye, race aa rahi hai...");
+  fb.onValue(fb.ref(fb.database, ".info/serverTimeOffset"), s => { if (net) net.offset = s.val() || 0; }, { onlyOnce: true });
+  stops = [
+    fb.onValue(at("/race"), snap => {
+      const race = snap.val();
+      if (!race?.at) return;
+      round = race.at;
+      begin(race.seed, race.at);
+    }, fail),
+    fb.onValue(at("/cars/" + other), snap => {
+      const c = snap.val();
+      if (!c || c.round !== round || !cars) return;
+      Object.assign(cars[1], { lane: c.lane, dist: c.dist, done: c.done });
+      draw();
+      if (!running && cars[0].done) result();
+    }, fail),
+    fb.onChildAdded(at("/chat"), snap => {
+      const line = document.createElement("div");
+      line.textContent = (snap.val().from === me ? "Aap: " : "Dost: ") + snap.val().text;
+      q("rmsgs").appendChild(line);
+      q("rmsgs").scrollTop = q("rmsgs").scrollHeight;
+    }, fail)
+  ];
+  // host: dost ke judte hi race shuru
+  if (me === "host") stops.push(fb.onValue(at("/guest"), s => { if (s.val() && !round) net.start(); }, fail));
+}
+
+async function createRace() {
+  try {
+    const fb = await firebase();
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await fb.set(fb.ref(fb.database, "rooms/" + code), { race: { seed: 1 } });
+    net?.stop();
+    enter(fb, code, "host");
+    return code;
+  } catch (e) { say("Error: " + e.message); }
+}
+async function joinRace(code) {
+  if (!/^\d{6}$/.test(code)) return say("6 number ka code dalo");
+  try {
+    const fb = await firebase();
+    const room = path => fb.ref(fb.database, "rooms/" + code + path);
+    if (!(await fb.get(room("/race"))).exists()) return say("Ye race room nahi mila");
+    const seat = await fb.runTransaction(room("/guest"), g => g ? undefined : true);
+    if (!seat.committed) return say("Room full hai");
+    net?.stop();
+    enter(fb, code, "guest");
+  } catch (e) { say("Error: " + e.message); }
+}
+
+q("rcreate").onclick = createRace;
+q("rjoin").onclick = () => joinRace(q("rcode").value.trim());
+q("rtwo").onclick = () => setMode("two");
+q("rcpu").onclick = () => setMode("cpu");
+q("rnet").onclick = () => setMode("net");
+q("rstart").onclick = () => {
+  if (mode !== "net") begin(1 + Math.floor(Math.random() * 1e6), Date.now() + 3000);
+  else if (net) net.start();
+  else say("Pehle dost ko bulao");
+};
+document.querySelectorAll("#race [data-car]").forEach(b =>
+  b.onpointerdown = () => steer(+b.dataset.car, +b.dataset.dir));
+q("rform").onsubmit = e => {
+  e.preventDefault();
+  const text = q("rmsg").value.trim();
+  if (!text || !net) return;
+  net.send(text);
+  q("rmsg").value = "";
+};
+q("rback").onclick = () => { idle(""); setMode(mode); go("games"); };
+
+const card = [...document.querySelectorAll("#games button")].find(b => b.textContent.includes("Car Racing"));
+card.disabled = false;
+card.querySelector("small").textContent = "Computer, 2 player ya online";
+card.onclick = () => { go("race"); document.body.classList.add("playing"); };
+window.openRace = () => { card.onclick(); q("rnet").click(); };
+window.createRace = createRace;
+window.joinRace = joinRace;
+setMode("cpu");
 </script>
 </body>
 </html>
