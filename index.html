@@ -975,7 +975,8 @@ async function firebase() {
     ["app", "database", "auth"].map(x => import(SDK + x + ".js")));
   if (!getAuth(getApp()).currentUser) throw new Error("pehle Chat tab me login karo");
   fb = { ...db, database: db.getDatabase(getApp()), uid: getAuth(getApp()).currentUser.uid };
-  offset = (await fb.get(fb.ref(fb.database, ".info/serverTimeOffset"))).val() || 0;
+  // .info wale path get() se nahi padhe jaate, onValue chahiye
+  fb.onValue(fb.ref(fb.database, ".info/serverTimeOffset"), snap => offset = snap.val() || 0, { onlyOnce: true });
 }
 
 const at = path => fb.ref(fb.database, "rooms/" + room.code + path);
