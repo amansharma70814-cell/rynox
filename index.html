@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RYNOX</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a0914">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;padding:18px 18px 100px;font-family:sans-serif;color:#fff;background:#0a0914;min-height:100vh}
@@ -73,6 +75,9 @@
   #dmList{height:50vh;overflow-y:auto;margin:10px 0}
   #dmList div{width:fit-content;max-width:80%;margin:0 0 6px auto;padding:9px 13px;border-radius:14px;background:#7c3aed;word-break:break-word}
   #dmList div.them{margin-left:0;background:#2a2647}
+  #dmList small{display:block;font-size:10px;opacity:.65;text-align:right;margin-top:3px}
+  #dmList em{display:block;font-size:12px;opacity:.8;border-left:3px solid #22d3ee;padding-left:7px;margin-bottom:4px}
+  #dmSeen{display:block;font-size:11px;font-weight:normal;color:#a8a3c0}
   nav button.alert span::after{content:"•";color:#f43f5e}
 /* === FILE KHATAM === */
 </style>
@@ -148,13 +153,18 @@
       <button class="main" id="addFriend">Add</button>
     </div>
     <p id="friendMsg"></p>
-    <div id="invites"></div>
-    <div id="requests"></div>
+        <div id="requests"></div>
     <div id="friendList"></div>
   </div>
   <div id="dmBox" class="hide">
-    <div class="item"><button id="dmBack">←</button><b id="dmName"></b><button class="main" id="invite">🎮 Khelo</button></div>
+    <div class="item"><button id="dmBack">←</button><b style="flex:1"><span id="dmName"></span><span id="dmSeen"></span></b></div>
+    <div class="line" style="justify-content:center">
+      <button class="main" data-invite="ttt">❌⭕ Khelo</button>
+      <button class="main" data-invite="chess">♟️ Chess</button>
+      <button class="main" data-invite="watch">🎬 Dekho</button>
+    </div>
     <div id="dmList"></div>
+    <div id="replyBar" class="item hide"><span id="replyText" style="font-size:13px"></span><button id="replyCancel">✕</button></div>
     <form id="dmForm" class="line">
       <input class="field" id="dmMsg" placeholder="Message likho..." autocomplete="off" maxlength="500">
       <button class="main">Bhejo</button>
@@ -168,6 +178,7 @@
   <button class="main hide" id="logout">Logout</button>
 </section>
 
+<div id="invites" style="position:fixed;top:8px;left:8px;right:8px;z-index:9"></div>
 <nav>
   <button data-go="home" class="on"><span>🏠</span>Home</button>
   <button data-go="chat"><span>💬</span>Chat</button>
@@ -418,13 +429,62 @@ $("join").onclick = async () => {
 import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getDatabase, ref, get, set, push, update, remove, onValue, onChildAdded, serverTimestamp }
+import { getDatabase, ref, get, set, push, update, remove, onValue, onChildAdded, onDisconnect, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 
 const auth = getAuth(getApp());
 const db = getDatabase(getApp());
 let me = null, friend = null, stops = [], stopDm = null, newName = "";
 const pending = { invites: false, requests: false };
+let replyTo = "", lastSeen = {};
+let friends = {}, presence = {}, watching = {}, myConn = null;
+const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch" };
+const dot = uid => presence[uid] ? "🟢" : "⚪";
+
+function when(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time
+    : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) + ", " + time;
+}
+const statusText = uid => presence[uid] ? "online"
+  : lastSeen[uid] ? "last seen " + when(lastSeen[uid]) : "offline";
+
+function setReply(text) {
+  replyTo = text.slice(0, 80);
+  $("replyText").textContent = "↩ " + replyTo;
+  $("replyBar").classList.toggle("hide", !replyTo);
+}
+
+function drawFriends() {
+  $("friendList").replaceChildren(...Object.entries(friends).map(([uid, f]) =>
+    item(dot(uid) + " " + f.name + " · " + statusText(uid), "Chat", () => openChat(uid, f.name))));
+  if (friend && friends[friend]) {
+    $("dmName").textContent = dot(friend) + " " + friends[friend].name;
+    $("dmSeen").textContent = statusText(friend);
+  }
+}
+
+function watchPresence() {
+  stops.push(onValue(at(".info/connected"), snap => {
+    if (!snap.val() || !me) return;
+    myConn = push(at("status/" + me.uid));
+    onDisconnect(myConn).remove();
+    onDisconnect(at("lastSeen/" + me.uid)).set(serverTimestamp());
+    set(myConn, true);
+  }));
+  stops.push(onValue(at("friends/" + me.uid), snap => {
+    friends = snap.val() || {};
+    for (const uid in friends) {
+      if (watching[uid]) continue;
+      const a = onValue(at("status/" + uid), s => { presence[uid] = s.exists(); drawFriends(); }, () => {});
+      const b = onValue(at("lastSeen/" + uid), s => { lastSeen[uid] = s.val(); drawFriends(); }, () => {});
+      watching[uid] = () => { a(); b(); };
+    }
+    drawFriends();
+  }, e => $("friendMsg").textContent = "Error: " + e.message));
+}
 
 const at = path => ref(db, path);
 const chatPath = other => "dms/" + [me.uid, other].sort().join("/");
@@ -467,24 +527,42 @@ async function start(user) {
   $("logout").classList.remove("hide");
   show("friendsBox");
 
-  list("friends/" + me.uid, "friendList", (uid, f) => item("👤 " + f.name, "Chat", () => openChat(uid, f.name)));
+  watchPresence();
   list("requests/" + me.uid, "requests", (uid, r) => item(r.name + " ki request", "Accept", () => update(at("/"), {
     ["friends/" + me.uid + "/" + uid]: { name: r.name },
     ["friends/" + uid + "/" + me.uid]: { name: me.name },
     ["requests/" + me.uid + "/" + uid]: null
   })));
-  list("invites/" + me.uid, "invites", (uid, inv) => item("🎮 " + inv.name + " bula raha hai", "Join", async () => {
-    await remove(at("invites/" + me.uid + "/" + uid));
-    go("ttt");
-    $("net").click();
-    $("code").value = inv.code;
-    $("join").click();
-  }));
+  list("invites/" + me.uid, "invites", (uid, inv) => {
+    const kind = inv.game || "ttt";
+    const row = item("🔔 " + inv.name + ": " + GAMES[kind], "Join", () => accept(uid, kind, inv.code));
+    const no = document.createElement("button");
+    no.textContent = "✕";
+    no.onclick = () => remove(at("invites/" + me.uid + "/" + uid));
+    row.appendChild(no);
+    row.style.border = "1px solid #c084fc";
+    return row;
+  });
+}
+
+async function accept(uid, kind, code) {
+  await remove(at("invites/" + me.uid + "/" + uid));
+  if (kind === "chess") {
+    window.openChess(); $("cnet").click(); $("ccode").value = code; $("cjoin").click();
+  } else if (kind === "watch") {
+    go("watch");
+    if (!$("wroom").classList.contains("hide")) $("wleave").click();
+    $("wcode").value = code; $("wjoin").click();
+  } else {
+    go("ttt"); $("net").click(); $("code").value = code; $("join").click();
+  }
 }
 
 onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   stops = [];
+  Object.values(watching).forEach(stop => stop());
+  watching = {}; friends = {}; presence = {}; lastSeen = {};
   if (stopDm) stopDm();
   stopDm = me = friend = null;
   if (user) return start(user).catch(e => $("authMsg").textContent = "Error: " + e.message);
@@ -497,13 +575,19 @@ onAuthStateChanged(auth, user => {
 function openChat(uid, name) {
   if (stopDm) stopDm();
   friend = uid;
-  $("dmName").textContent = name;
+  $("dmName").textContent = dot(uid) + " " + name;
+  $("dmSeen").textContent = statusText(uid);
+  setReply("");
   $("dmList").replaceChildren();
   show("dmBox");
   stopDm = onChildAdded(at(chatPath(uid)), snap => {
     const bubble = document.createElement("div");
-    bubble.textContent = snap.val().text;
-    if (snap.val().from !== me.uid) bubble.className = "them";
+    const { text, from, time, reply } = snap.val();
+    if (reply) bubble.appendChild(document.createElement("em")).textContent = reply;
+    bubble.append(text);
+    bubble.appendChild(document.createElement("small")).textContent = when(time || Date.now());
+    bubble.onclick = () => { setReply(text); $("dmMsg").focus(); };
+    if (from !== me.uid) bubble.className = "them";
     $("dmList").appendChild(bubble);
     $("dmList").scrollTop = $("dmList").scrollHeight;
   }, e => $("dmList").textContent = "Error: " + e.message);
@@ -521,7 +605,11 @@ $("signup").onclick = () => {
   wait();
   createUserWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value).catch(authError);
 };
-$("logout").onclick = () => { if (online) online.leave(); signOut(auth); };
+$("logout").onclick = async () => {
+  if (online) online.leave();
+  if (myConn) await Promise.all([remove(myConn), set(at("lastSeen/" + me.uid), serverTimestamp())]).catch(() => {});
+  signOut(auth);
+};
 $("dmBack").onclick = () => show("friendsBox");
 
 $("addFriend").onclick = async () => {
@@ -539,20 +627,29 @@ $("dmForm").onsubmit = e => {
   e.preventDefault();
   const text = $("dmMsg").value.trim();
   if (!text || !friend) return;
-  push(at(chatPath(friend)), { from: me.uid, text, time: serverTimestamp() })
+  push(at(chatPath(friend)), { from: me.uid, text, time: serverTimestamp(), ...(replyTo && { reply: replyTo }) })
     .catch(err => $("dmList").textContent = "Error: " + err.message);
   $("dmMsg").value = "";
+  setReply("");
 };
+$("replyCancel").onclick = () => setReply("");
 
-$("invite").onclick = async () => {
+async function invite(kind) {
   const to = friend;
-  go("ttt");
-  $("net").click();
-  const code = await window.createRoom();
-  if (code) set(at("invites/" + to + "/" + me.uid), { code, name: me.name })
-    .catch(e => $("status").textContent = "Error: " + e.message);
-};
-// === FILE KHATAM ===
+  let code;
+  if (kind === "chess") {
+    window.openChess(); $("cnet").click(); code = await window.createChess();
+  } else if (kind === "watch") {
+    go("watch");
+    if (!$("wroom").classList.contains("hide")) $("wleave").click();
+    code = await window.createWatch();
+  } else {
+    go("ttt"); $("net").click(); code = await window.createRoom();
+  }
+  if (code) set(at("invites/" + to + "/" + me.uid), { code, game: kind, name: me.name })
+    .catch(e => alert("Invite nahi gaya: " + e.message));
+}
+document.querySelectorAll("[data-invite]").forEach(b => b.onclick = () => invite(b.dataset.invite));
 </script>
 <script type="module">
 // RYNOX Chess: computer, 2 player aur online (ye file apna screen khud banati hai)
@@ -743,15 +840,18 @@ function enter(fb, code, me) {
   render();
 }
 
-q("ccreate").onclick = async () => {
+async function createChess() {
   try {
     const fb = await firebase();
     const code = String(Math.floor(100000 + Math.random() * 900000));
     reset();
     await fb.set(fb.ref(fb.database, "rooms/" + code), { chess: "-" });
     enter(fb, code, "w");
+    return code;
   } catch (e) { say("Error: " + e.message); }
-};
+}
+q("ccreate").onclick = createChess;
+window.createChess = createChess;
 q("cjoin").onclick = async () => {
   const code = q("ccode").value.trim();
   if (!/^\d{6}$/.test(code)) return say("6 number ka code dalo");
@@ -782,6 +882,7 @@ const card = [...document.querySelectorAll("#games button")].find(b => b.textCon
 card.disabled = false;
 card.querySelector("small").textContent = "Computer, 2 player ya online";
 card.onclick = () => { go("chess"); document.body.classList.add("playing"); };
+window.openChess = card.onclick;
 
 setMode("cpu");
 // === FILE KHATAM ===
@@ -900,14 +1001,17 @@ function publish(change) {
   fb.set(at("/watch"), { v: state.v, playing: state.playing, t, ...change, ts: fb.serverTimestamp() }).catch(fail);
 }
 
-q("wcreate").onclick = async () => {
+async function createWatch() {
   try {
     await firebase();
     const code = String(Math.floor(100000 + Math.random() * 900000));
     await fb.set(fb.ref(fb.database, "rooms/" + code), { watch: { v: "", playing: false, t: 0, ts: fb.serverTimestamp() } });
     enter(code);
+    return code;
   } catch (e) { fail(e); }
-};
+}
+q("wcreate").onclick = createWatch;
+window.createWatch = createWatch;
 q("wjoin").onclick = async () => {
   const code = q("wcode").value.trim();
   if (!/^\d{6}$/.test(code)) return say("6 number ka code dalo");
