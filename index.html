@@ -78,6 +78,9 @@
   #dmList small{display:block;font-size:10px;opacity:.65;text-align:right;margin-top:3px}
   #dmList em{display:block;font-size:12px;opacity:.8;border-left:3px solid #22d3ee;padding-left:7px;margin-bottom:4px}
   #dmSeen{display:block;font-size:11px;font-weight:normal;color:#a8a3c0}
+  .pick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%;margin-top:8px}
+  .pick button{padding:8px 12px;border-radius:14px;border:1px solid #c084fc;font-size:13px}
+  #clobby,#wlobby{flex-wrap:wrap}
   nav button.alert span::after{content:"•";color:#f43f5e}
 /* === FILE KHATAM === */
 </style>
@@ -117,6 +120,7 @@
     <button class="main" id="create">Room banao</button><br>
     <input id="code" inputmode="numeric" maxlength="6" placeholder="Code">
     <button class="main" id="join">Join</button>
+    <div class="pick" data-kind="ttt"></div>
   </div>
   <div class="score">
     <div><span id="nameX">Aap (X)</span><b id="scoreX">0</b></div>
@@ -158,11 +162,6 @@
   </div>
   <div id="dmBox" class="hide">
     <div class="item"><button id="dmBack">←</button><b style="flex:1"><span id="dmName"></span><span id="dmSeen"></span></b></div>
-    <div class="line" style="justify-content:center">
-      <button class="main" data-invite="ttt">❌⭕ Khelo</button>
-      <button class="main" data-invite="chess">♟️ Chess</button>
-      <button class="main" data-invite="watch">🎬 Dekho</button>
-    </div>
     <div id="dmList"></div>
     <div id="replyBar" class="item hide"><span id="replyText" style="font-size:13px"></span><button id="replyCancel">✕</button></div>
     <form id="dmForm" class="line">
@@ -457,7 +456,17 @@ function setReply(text) {
   $("replyBar").classList.toggle("hide", !replyTo);
 }
 
+function drawPickers() {
+  document.querySelectorAll(".pick").forEach(box => box.replaceChildren(...Object.entries(friends).map(([uid, f]) => {
+    const b = document.createElement("button");
+    b.textContent = dot(uid) + " " + f.name + " ko bulao";
+    b.onclick = () => invite(box.dataset.kind, uid);
+    return b;
+  })));
+}
+
 function drawFriends() {
+  drawPickers();
   $("friendList").replaceChildren(...Object.entries(friends).map(([uid, f]) =>
     item(dot(uid) + " " + f.name + " · " + statusText(uid), "Chat", () => openChat(uid, f.name))));
   if (friend && friends[friend]) {
@@ -563,6 +572,7 @@ onAuthStateChanged(auth, user => {
   stops = [];
   Object.values(watching).forEach(stop => stop());
   watching = {}; friends = {}; presence = {}; lastSeen = {};
+  drawPickers();
   if (stopDm) stopDm();
   stopDm = me = friend = null;
   if (user) return start(user).catch(e => $("authMsg").textContent = "Error: " + e.message);
@@ -634,22 +644,12 @@ $("dmForm").onsubmit = e => {
 };
 $("replyCancel").onclick = () => setReply("");
 
-async function invite(kind) {
-  const to = friend;
-  let code;
-  if (kind === "chess") {
-    window.openChess(); $("cnet").click(); code = await window.createChess();
-  } else if (kind === "watch") {
-    go("watch");
-    if (!$("wroom").classList.contains("hide")) $("wleave").click();
-    code = await window.createWatch();
-  } else {
-    go("ttt"); $("net").click(); code = await window.createRoom();
-  }
+async function invite(kind, to) {
+  const create = { ttt: window.createRoom, chess: window.createChess, watch: window.createWatch }[kind];
+  const code = await create();
   if (code) set(at("invites/" + to + "/" + me.uid), { code, game: kind, name: me.name })
     .catch(e => alert("Invite nahi gaya: " + e.message));
 }
-document.querySelectorAll("[data-invite]").forEach(b => b.onclick = () => invite(b.dataset.invite));
 </script>
 <script type="module">
 // RYNOX Chess: computer, 2 player aur online (ye file apna screen khud banati hai)
@@ -680,6 +680,7 @@ q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="ches
     <button class="main" id="ccreate">Room banao</button>
     <input class="field" id="ccode" inputmode="numeric" maxlength="6" placeholder="Code">
     <button class="main" id="cjoin">Join</button>
+    <div class="pick" data-kind="chess"></div>
   </div>
   <p id="cscore" style="margin:8px 0 0;color:#a8a3c0"></p>
   <b id="cstatus"></b>
@@ -898,6 +899,7 @@ q("watch").innerHTML = `
     <button class="main" id="wcreate">Room banao</button>
     <input class="field" id="wcode" inputmode="numeric" maxlength="6" placeholder="Code">
     <button class="main" id="wjoin">Join</button>
+    <div class="pick" data-kind="watch"></div>
   </div>
   <p id="wstatus">Login karke room banao ya code dalo</p>
   <div id="wroom" class="hide">
