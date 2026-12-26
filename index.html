@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RYNOX</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;padding:18px 18px 100px;font-family:sans-serif;color:#fff;background:#0a0914;min-height:100vh}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  button:active{transform:scale(.96)}
+  .logo{font-size:22px;font-weight:900;letter-spacing:6px;background:linear-gradient(90deg,#c084fc,#22d3ee);-webkit-background-clip:text;color:transparent;display:inline-block}
+  .screen{display:none;animation:in .3s ease}
+  .screen.on{display:block}
+  @keyframes in{from{opacity:0;transform:translateY(12px)}}
+  .hero{margin:18px 0 26px;padding:24px;border-radius:28px;border:1px solid #7c3aed66;
+    background:radial-gradient(circle at 90% 0,#7c3aed80,transparent 60%),#15122a;box-shadow:0 16px 40px #7c3aed33}
+  .hero h1{margin:0 0 8px;font-size:28px}
+  .hero p,.card small{color:#a8a3c0}
+  .main{padding:14px 22px;border-radius:14px;font-weight:bold;background:linear-gradient(90deg,#9333ea,#6d28d9);box-shadow:0 8px 24px #9333ea66}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{text-align:left;padding:18px;border-radius:24px;border:1px solid #ffffff17;background:linear-gradient(150deg,#1b1830,#110f1f)}
+  .card i{display:grid;place-items:center;width:54px;height:54px;border-radius:18px;font-style:normal;font-size:28px;background:var(--c);margin-bottom:16px}
+  .card b{display:block;font-size:19px;margin-bottom:4px}
+  .row{display:block;width:100%;margin-bottom:12px}
+  .row:disabled{opacity:.5}
+  #board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:320px;margin:18px auto}
+  #board button{aspect-ratio:1;font-size:44px;font-weight:bold;border-radius:18px;background:#1b1830;border:1px solid #ffffff17}
+  .X{color:#c084fc}.O{color:#22d3ee}
+  .center{text-align:center}
+  .score{display:flex;gap:8px;margin-top:14px}
+  .score div{flex:1;padding:10px;border-radius:16px;background:#1b1830;font-size:12px;color:#a8a3c0}
+  .score b{display:block;font-size:24px;color:#fff}
+  .chatbox{margin-top:20px;padding:12px;border-radius:20px;background:#15122a;border:1px solid #ffffff17;text-align:left}
+  #messages{height:130px;overflow-y:auto;margin:8px 0}
+  #messages div{width:fit-content;max-width:85%;margin:0 0 6px auto;padding:8px 12px;border-radius:14px;background:#7c3aed;word-break:break-word}
+  #chatForm{display:flex;gap:8px}
+  #msg{flex:1;min-width:0;padding:12px;border-radius:14px;border:1px solid #ffffff26;background:#0a0914;color:#fff;font-size:16px}
+  .modes{display:flex;gap:8px;justify-content:center;margin-top:16px}
+  .modes button{padding:10px 16px;border-radius:14px;border:1px solid #ffffff26}
+  .modes button.on{background:#7c3aed}
+  #lobby{display:none;margin-top:14px}
+  #lobby.on{display:block}
+  #code{width:130px;padding:12px;margin:8px;border-radius:14px;border:1px solid #ffffff26;background:#15122a;color:#fff;font-size:18px;text-align:center;letter-spacing:4px}
+  #messages div.them{margin-left:0;background:#2a2647}
+  nav{position:fixed;left:12px;right:12px;bottom:12px;display:flex;padding:6px;border-radius:24px;background:#16132ae8;border:1px solid #ffffff1a}
+  nav button{flex:1;padding:8px 0;border-radius:18px;font-size:12px;color:#8f8aa8}
+  nav button span{display:block;font-size:20px;margin-bottom:2px}
+  nav button.on{background:#7c3aed40;color:#fff}
+  /* Game screen ek hi page me fit ho */
+  body.playing{padding:10px 14px}
+  body.playing .logo,body.playing nav{display:none}
+  #back{display:block;padding:4px 0;color:#c084fc;text-align:left}
+  #ttt .modes{margin-top:4px}
+  #ttt .modes button{padding:8px 10px;font-size:13px;white-space:nowrap}
+  #ttt .main{padding:9px 18px}
+  #ttt #lobby{margin-top:8px}
+  #ttt #code{margin:6px;padding:8px}
+  #ttt .score{margin-top:8px}
+  #ttt .score div{padding:5px}
+  #ttt .score b{font-size:18px}
+  #ttt h2{font-size:17px;margin:8px 0}
+  #ttt #board{max-width:min(300px,34vh);gap:8px;margin:8px auto}
+  #ttt #board button{font-size:32px;border-radius:14px;padding:0}
+  #ttt .chatbox{margin-top:10px;padding:10px}
+  #ttt #messages{height:11vh;margin:6px 0}
+  #ttt #msg{padding:8px 12px}
+  .field{display:block;width:100%;margin-bottom:10px;padding:13px;border-radius:14px;border:1px solid #ffffff26;background:#15122a;color:#fff;font-size:16px}
+  .item{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:12px;margin-bottom:8px;border-radius:16px;background:#1b1830;width:100%;text-align:left}
+  .line{display:flex;gap:8px;margin-bottom:10px}
+  .line .field{margin:0;min-width:0;flex:1}
+  .hide{display:none!important}
+  #dmList{height:50vh;overflow-y:auto;margin:10px 0}
+  #dmList div{width:fit-content;max-width:80%;margin:0 0 6px auto;padding:9px 13px;border-radius:14px;background:#7c3aed;word-break:break-word}
+  #dmList div.them{margin-left:0;background:#2a2647}
+  nav button.alert span::after{content:"•";color:#f43f5e}
+/* === FILE KHATAM === */
+</style>
+</head>
+<body>
+<div class="logo">RYNOX</div>
+
+<section class="screen on" id="home">
+  <div class="hero">
+    <h1>Khelo. Baat karo.<br>Saath dekho.</h1>
+    <p>Apne dost ke saath games aur yaadgaar pal.</p>
+    <button class="main" data-go="games">Games dekho →</button>
+  </div>
+  <div class="grid">
+    <button class="card" data-go="chat" style="--c:#7c3aed33"><i>💬</i><b>Chat</b><small>Baat karo</small></button>
+    <button class="card" data-go="games" style="--c:#2563eb33"><i>🎮</i><b>Games</b><small>Challenge do</small></button>
+    <button class="card" data-go="watch" style="--c:#db277733"><i>🎬</i><b>Watch</b><small>Saath dekho</small></button>
+    <button class="card" data-go="profile" style="--c:#0d948833"><i>👤</i><b>Profile</b><small>Aapki pehchaan</small></button>
+  </div>
+</section>
+
+<section class="screen" id="games">
+  <h2>Games</h2>
+  <button class="card row" data-go="ttt"><b>❌⭕ Tic Tac Toe</b><small>Computer ya 2 player</small></button>
+  <button class="card row" disabled><b>♟️ Chess</b><small>Jald aayega</small></button>
+  <button class="card row" disabled><b>🏎️ Car Racing</b><small>Jald aayega</small></button>
+</section>
+
+<section class="screen center" id="ttt">
+  <button id="back" data-go="games">← Games</button>
+  <div class="modes">
+    <button id="friend">👥 2 Player</button>
+    <button id="cpu" class="on">🤖 Computer</button>
+    <button id="net">🌐 Online</button>
+  </div>
+  <div id="lobby">
+    <button class="main" id="create">Room banao</button><br>
+    <input id="code" inputmode="numeric" maxlength="6" placeholder="Code">
+    <button class="main" id="join">Join</button>
+  </div>
+  <div class="score">
+    <div><span id="nameX">Aap (X)</span><b id="scoreX">0</b></div>
+    <div>Draw<b id="scoreD">0</b></div>
+    <div><span id="nameO">Computer (O)</span><b id="scoreO">0</b></div>
+  </div>
+  <h2 id="status"></h2>
+  <div id="board"></div>
+  <button class="main" id="again">Phir se khelo</button>
+  <div class="chatbox">
+    <b>💬 Match Chat</b>
+    <div id="messages"></div>
+    <form id="chatForm">
+      <input id="msg" placeholder="Message likho..." autocomplete="off" maxlength="200">
+      <button class="main">Bhejo</button>
+    </form>
+  </div>
+</section>
+
+<section class="screen" id="chat">
+  <div id="authBox">
+    <h2>Login</h2>
+    <input class="field" id="uname" placeholder="Naam (sirf naye account ke liye)" maxlength="30">
+    <input class="field" id="email" type="email" placeholder="Email">
+    <input class="field" id="pass" type="password" placeholder="Password (6+ akshar)">
+    <button class="main" id="login">Login</button>
+    <button class="main" id="signup">Naya account</button>
+    <p id="authMsg"></p>
+  </div>
+  <div id="friendsBox" class="hide">
+    <h2>Friends</h2>
+    <div class="line">
+      <input class="field" id="friendId" placeholder="Dost ki Rynox ID" maxlength="8">
+      <button class="main" id="addFriend">Add</button>
+    </div>
+    <p id="friendMsg"></p>
+    <div id="invites"></div>
+    <div id="requests"></div>
+    <div id="friendList"></div>
+  </div>
+  <div id="dmBox" class="hide">
+    <div class="item"><button id="dmBack">←</button><b id="dmName"></b><button class="main" id="invite">🎮 Khelo</button></div>
+    <div id="dmList"></div>
+    <form id="dmForm" class="line">
+      <input class="field" id="dmMsg" placeholder="Message likho..." autocomplete="off" maxlength="500">
+      <button class="main">Bhejo</button>
+    </form>
+  </div>
+</section>
+<section class="screen" id="watch"><h2>Watch</h2><p>Saath video dekhna jald aayega.</p></section>
+<section class="screen" id="profile">
+  <h2>Profile</h2>
+  <p id="myInfo">Chat tab me login karo.</p>
+  <button class="main hide" id="logout">Logout</button>
+</section>
+
+<nav>
+  <button data-go="home" class="on"><span>🏠</span>Home</button>
+  <button data-go="chat"><span>💬</span>Chat</button>
+  <button data-go="games"><span>🎮</span>Games</button>
+  <button data-go="watch"><span>🎬</span>Watch</button>
+  <button data-go="profile"><span>👤</span>Profile</button>
+</nav>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Koi bhi error screen par dikhao
+const report = text => {
+  if (/ResizeObserver|^Script error/.test(String(text))) return; // ye bekaar ki warning hai
+  $("authMsg").textContent = "Error: " + text;
+};
+window.addEventListener("error", e => report(e.message || "file load nahi hui"), true);
+window.addEventListener("unhandledrejection", e => report(e.reason?.code || e.reason?.message));
+// Firebase load ho jaye to ye dono apne aap badal jate hain
+$("login").onclick = $("signup").onclick = () =>
+  $("authMsg").textContent = "Firebase load nahi hua. Net check karo, poora code dobara paste karo.";
+
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+
+function go(name) {
+  document.body.classList.toggle("playing", name === "ttt");
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === name));
+  const tab = name === "ttt" ? "games" : name;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.go === tab));
+  if (name === "ttt" && !$("lobby").classList.contains("on")) reset();
+  window.scrollTo(0, 0);
+}
+
+const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+let cells, turn, over, timer;
+let vsComputer = true;
+let online = null; // online room judne par bharta hai
+let score = { X: 0, O: 0, D: 0 };
+
+function draw() {
+  $("board").innerHTML = "";
+  cells.forEach((value, i) => {
+    const b = document.createElement("button");
+    b.textContent = value;
+    b.className = value;
+    b.onclick = () => {
+      if (online) online.move(i);
+      else if ($("lobby").classList.contains("on")) return;
+      else if (!(vsComputer && turn === "O")) play(i);
+    };
+    $("board").appendChild(b);
+  });
+}
+
+function play(i) {
+  if (over || cells[i]) return;
+  cells[i] = turn;
+  if (wins.some(w => w.every(n => cells[n] === turn))) {
+    over = true;
+    score[turn]++;
+    showScore();
+    $("status").textContent = turn + " jeet gaya! 🎉";
+  } else if (cells.every(Boolean)) {
+    over = true;
+    score.D++;
+    showScore();
+    $("status").textContent = "Match draw!";
+  } else {
+    turn = turn === "X" ? "O" : "X";
+    $("status").textContent = turn + " ki baari";
+  }
+  draw();
+  if (vsComputer && !over && turn === "O") {
+    $("status").textContent = "Computer soch raha hai...";
+    timer = setTimeout(() => play(computerMove()), 500);
+  }
+}
+
+// Pehle jeetne ki chaal, phir rokne ki, phir center, warna random
+function computerMove() {
+  const free = cells.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+  for (const mark of ["O", "X"]) {
+    const move = free.find(i => wins.some(w => w.includes(i) && w.every(n => n === i || cells[n] === mark)));
+    if (move !== undefined) return move;
+  }
+  return free.includes(4) ? 4 : free[Math.floor(Math.random() * free.length)];
+}
+
+function showScore() {
+  for (const k in score) $("score" + k).textContent = score[k];
+}
+
+function setMode(computer) {
+  if (online) online.leave();
+  $("lobby").classList.remove("on");
+  $("lobby").style.display = "";
+  $("net").classList.remove("on");
+  $("messages").innerHTML = "";
+  vsComputer = computer;
+  score = { X: 0, O: 0, D: 0 };
+  showScore();
+  $("nameX").textContent = computer ? "Aap (X)" : "Player X";
+  $("nameO").textContent = computer ? "Computer (O)" : "Player O";
+  $("cpu").classList.toggle("on", computer);
+  $("friend").classList.toggle("on", !computer);
+  reset();
+}
+
+function reset() {
+  clearTimeout(timer);
+  cells = Array(9).fill("");
+  turn = "X";
+  over = false;
+  $("status").textContent = "X ki baari";
+  draw();
+}
+
+$("again").onclick = () => {
+  if (online) online.again();
+  else if (!$("lobby").classList.contains("on")) reset();
+};
+
+function addMessage(text, mine) {
+  const bubble = document.createElement("div");
+  bubble.textContent = text;
+  if (!mine) bubble.className = "them";
+  $("messages").appendChild(bubble);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+// Online room me message dost ko jata hai, warna isi phone par dikhta hai
+$("chatForm").onsubmit = e => {
+  e.preventDefault();
+  const text = $("msg").value.trim();
+  if (!text) return;
+  if (online) online.send(text);
+  else addMessage(text, true);
+  $("msg").value = "";
+};
+$("cpu").onclick = () => setMode(true);
+$("friend").onclick = () => setMode(false);
+$("net").onclick = () => {
+  setMode(false);
+  $("friend").classList.remove("on");
+  $("net").classList.add("on");
+  $("lobby").classList.add("on");
+  $("nameX").textContent = "Host (X)";
+  $("nameO").textContent = "Dost (O)";
+  $("status").textContent = window.firebaseReady ? "Room banao ya code dalo" : "Internet check karo, phir app dobara kholo";
+};
+// === FILE KHATAM ===
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getDatabase, ref, get, set, push, onValue, onChildAdded, runTransaction }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const db = getDatabase(initializeApp({
+  apiKey: "AIzaSyBWoYDjJDPlMLa5kus53KjSpc-4XGVA6Qk",
+  authDomain: "rynox-f7e53.firebaseapp.com",
+  databaseURL: "https://rynox-f7e53-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "rynox-f7e53",
+  storageBucket: "rynox-f7e53.firebasestorage.app",
+  messagingSenderId: "145488807440",
+  appId: "1:145488807440:web:bb873c104aae3bf1ad6c95"
+}));
+window.firebaseReady = true;
+
+const fresh = score => ({ board: "---------", turn: "X", score });
+const fail = e => $("status").textContent = "Error: " + e.message;
+
+function enter(code, me) {
+  if (online) online.leave();
+  const room = ref(db, "rooms/" + code);
+  const stateRef = ref(db, "rooms/" + code + "/state");
+  let state, joined = me === "O";
+  $("messages").innerHTML = "";
+  $("lobby").style.display = "none"; // room judne par jagah bachao
+
+  const show = () => {
+    if (!state) return;
+    cells = [...state.board].map(c => c === "-" ? "" : c);
+    score = state.score;
+    showScore();
+    draw();
+    const win = ["X", "O"].find(m => wins.some(w => w.every(n => cells[n] === m)));
+    $("status").textContent =
+      !joined ? "Code " + code + " dost ko bhejo" :
+      win ? (win === me ? "Aap jeet gaye! 🎉" : "Dost jeet gaya!") :
+      cells.every(Boolean) ? "Match draw!" :
+      state.turn === me ? "Aapki baari (" + me + ")" : "Dost ki baari";
+  };
+
+  const stops = [
+    onValue(stateRef, snap => { state = snap.val(); show(); }, fail),
+    onValue(ref(db, "rooms/" + code + "/guest"), snap => { if (snap.val()) joined = true; show(); }, fail),
+    onChildAdded(ref(db, "rooms/" + code + "/chat"), snap => addMessage(snap.val().text, snap.val().from === me), fail)
+  ];
+
+  online = {
+    move(i) {
+      if (!joined) return;
+      runTransaction(stateRef, s => {
+        if (!s) return s;
+        const b = [...s.board];
+        const ended = wins.some(w => b[w[0]] !== "-" && w.every(n => b[n] === b[w[0]]));
+        if (ended || s.turn !== me || b[i] !== "-") return;
+        b[i] = me;
+        if (wins.some(w => w.every(n => b[n] === me))) s.score[me]++;
+        else if (!b.includes("-")) s.score.D++;
+        s.board = b.join("");
+        s.turn = me === "X" ? "O" : "X";
+        return s;
+      }).catch(fail);
+    },
+    again() { if (state) set(stateRef, fresh(state.score)).catch(fail); },
+    send(text) { push(ref(db, "rooms/" + code + "/chat"), { from: me, text }).catch(fail); },
+    leave() { stops.forEach(stop => stop()); online = null; }
+  };
+}
+
+async function createRoom() {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  $("status").textContent = "Room ban raha hai...";
+  try {
+    await set(ref(db, "rooms/" + code), { state: fresh({ X: 0, O: 0, D: 0 }) });
+    enter(code, "X");
+    return code;
+  } catch (e) { fail(e); }
+}
+window.createRoom = createRoom;
+$("create").onclick = createRoom;
+
+$("join").onclick = async () => {
+  const code = $("code").value.trim();
+  if (!/^\d{6}$/.test(code)) return $("status").textContent = "6 number ka code dalo";
+  $("status").textContent = "Jud rahe hain...";
+  try {
+    if (!(await get(ref(db, "rooms/" + code + "/state"))).exists()) return $("status").textContent = "Ye room nahi mila";
+    const seat = await runTransaction(ref(db, "rooms/" + code + "/guest"), g => g ? undefined : true);
+    if (!seat.committed) return $("status").textContent = "Room full hai";
+    enter(code, "O");
+  } catch (e) { fail(e); }
+};
+// === FILE KHATAM ===
+</script>
+<script type="module">
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, get, set, push, update, remove, onValue, onChildAdded, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const auth = getAuth(getApp());
+const db = getDatabase(getApp());
+let me = null, friend = null, stops = [], stopDm = null, newName = "";
+const pending = { invites: false, requests: false };
+
+const at = path => ref(db, path);
+const chatPath = other => "dms/" + [me.uid, other].sort().join("/");
+const show = id => ["authBox", "friendsBox", "dmBox"].forEach(x => $(x).classList.toggle("hide", x !== id));
+
+function item(text, buttonText, action) {
+  const row = document.createElement("div");
+  row.className = "item";
+  const label = document.createElement("b");
+  label.textContent = text;
+  const button = document.createElement("button");
+  button.className = "main";
+  button.textContent = buttonText;
+  button.onclick = () => Promise.resolve(action()).catch(e => $("friendMsg").textContent = "Error: " + e.message);
+  row.append(label, button);
+  return row;
+}
+
+function list(path, box, build) {
+  stops.push(onValue(at(path), snap => {
+    const entries = Object.entries(snap.val() || {});
+    $(box).replaceChildren(...entries.map(([uid, data]) => build(uid, data)));
+    if (box in pending) {
+      pending[box] = entries.length > 0;
+      document.querySelector('nav [data-go="chat"]').classList.toggle("alert", pending.invites || pending.requests);
+    }
+  }, e => $("friendMsg").textContent = "Error: " + e.message));
+}
+
+async function start(user) {
+  const id = user.uid.slice(0, 8).toUpperCase();
+  let profile = (await get(at("users/" + user.uid))).val();
+  if (!profile) {
+    profile = { name: newName || user.email.split("@")[0].slice(0, 30), id };
+    await set(at("users/" + user.uid), profile);
+  }
+  if (!(await get(at("ids/" + id))).exists()) await set(at("ids/" + id), user.uid);
+  me = { uid: user.uid, ...profile };
+  $("myInfo").textContent = me.name + " · Rynox ID: " + me.id;
+  $("logout").classList.remove("hide");
+  show("friendsBox");
+
+  list("friends/" + me.uid, "friendList", (uid, f) => item("👤 " + f.name, "Chat", () => openChat(uid, f.name)));
+  list("requests/" + me.uid, "requests", (uid, r) => item(r.name + " ki request", "Accept", () => update(at("/"), {
+    ["friends/" + me.uid + "/" + uid]: { name: r.name },
+    ["friends/" + uid + "/" + me.uid]: { name: me.name },
+    ["requests/" + me.uid + "/" + uid]: null
+  })));
+  list("invites/" + me.uid, "invites", (uid, inv) => item("🎮 " + inv.name + " bula raha hai", "Join", async () => {
+    await remove(at("invites/" + me.uid + "/" + uid));
+    go("ttt");
+    $("net").click();
+    $("code").value = inv.code;
+    $("join").click();
+  }));
+}
+
+onAuthStateChanged(auth, user => {
+  stops.forEach(stop => stop());
+  stops = [];
+  if (stopDm) stopDm();
+  stopDm = me = friend = null;
+  if (user) return start(user).catch(e => $("authMsg").textContent = "Error: " + e.message);
+  ["friendList", "requests", "invites", "dmList"].forEach(x => $(x).replaceChildren());
+  $("myInfo").textContent = "Chat tab me login karo.";
+  $("logout").classList.add("hide");
+  show("authBox");
+});
+
+function openChat(uid, name) {
+  if (stopDm) stopDm();
+  friend = uid;
+  $("dmName").textContent = name;
+  $("dmList").replaceChildren();
+  show("dmBox");
+  stopDm = onChildAdded(at(chatPath(uid)), snap => {
+    const bubble = document.createElement("div");
+    bubble.textContent = snap.val().text;
+    if (snap.val().from !== me.uid) bubble.className = "them";
+    $("dmList").appendChild(bubble);
+    $("dmList").scrollTop = $("dmList").scrollHeight;
+  }, e => $("dmList").textContent = "Error: " + e.message);
+}
+
+const authError = e => $("authMsg").textContent = "Nahi hua: " + e.code;
+const wait = () => $("authMsg").textContent = "Ruko, jud rahe hain...";
+$("login").onclick = () => {
+  wait();
+  signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value).catch(authError);
+};
+$("signup").onclick = () => {
+  newName = $("uname").value.trim();
+  if (!newName) return $("authMsg").textContent = "Naam likho";
+  wait();
+  createUserWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value).catch(authError);
+};
+$("logout").onclick = () => { if (online) online.leave(); signOut(auth); };
+$("dmBack").onclick = () => show("friendsBox");
+
+$("addFriend").onclick = async () => {
+  const id = $("friendId").value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{8}$/.test(id)) return $("friendMsg").textContent = "8 akshar ki ID dalo";
+  try {
+    const uid = (await get(at("ids/" + id))).val();
+    if (!uid || uid === me.uid) return $("friendMsg").textContent = "Ye ID sahi nahi";
+    await set(at("requests/" + uid + "/" + me.uid), { name: me.name });
+    $("friendMsg").textContent = "Request bhej di ✅";
+  } catch (e) { $("friendMsg").textContent = "Error: " + e.message; }
+};
+
+$("dmForm").onsubmit = e => {
+  e.preventDefault();
+  const text = $("dmMsg").value.trim();
+  if (!text || !friend) return;
+  push(at(chatPath(friend)), { from: me.uid, text, time: serverTimestamp() })
+    .catch(err => $("dmList").textContent = "Error: " + err.message);
+  $("dmMsg").value = "";
+};
+
+$("invite").onclick = async () => {
+  const to = friend;
+  go("ttt");
+  $("net").click();
+  const code = await window.createRoom();
+  if (code) set(at("invites/" + to + "/" + me.uid), { code, name: me.name })
+    .catch(e => $("status").textContent = "Error: " + e.message);
+};
+// === FILE KHATAM ===
+</script>
+<script type="module">
+// RYNOX Chess: computer, 2 player aur online (ye file apna screen khud banati hai)
+import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
+
+const q = id => document.getElementById(id);
+const SDK = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
+const ICON = { p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚" };
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #cboard{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,48vh);margin:8px auto;border-radius:10px;overflow:hidden}
+  #cboard button{aspect-ratio:1;padding:0;font-size:min(9vw,5vh);line-height:1;background:#6d5aa8;border-radius:0;min-width:0}
+  #cboard button.light{background:#d9d2f0}
+  #cboard button.w{color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
+  #cboard button.b{color:#111}
+  #cboard button.sel{background:#22d3ee}
+  #cboard button.hint{box-shadow:inset 0 0 0 4px #f43f5e}
+  #cmsgs{height:9vh;overflow-y:auto;margin:6px 0;font-size:14px}
+</style>`);
+
+q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="chess">
+  <button id="cback" style="display:block;color:#c084fc">← Games</button>
+  <div class="modes" style="display:flex;gap:6px;justify-content:center">
+    <button id="ctwo">👥 2 Player</button><button id="ccpu">🤖 Computer</button><button id="cnet">🌐 Online</button>
+  </div>
+  <div id="clobby" class="line hide" style="margin:8px 0 0">
+    <button class="main" id="ccreate">Room banao</button>
+    <input class="field" id="ccode" inputmode="numeric" maxlength="6" placeholder="Code">
+    <button class="main" id="cjoin">Join</button>
+  </div>
+  <p id="cscore" style="margin:8px 0 0;color:#a8a3c0"></p>
+  <b id="cstatus"></b>
+  <div id="cboard"></div>
+  <button class="main" id="cagain">Phir se khelo</button>
+  <div class="chatbox" style="margin-top:8px">
+    <div id="cmsgs"></div>
+    <form id="cform" class="line" style="margin:0">
+      <input class="field" id="cmsg" placeholder="Message likho..." autocomplete="off" maxlength="200">
+      <button class="main">Bhejo</button>
+    </form>
+  </div>
+</section>`);
+
+let game = new Chess(), mode = "cpu", selected = null, net = null, timer, counted = false;
+let score = { w: 0, b: 0, d: 0 };
+
+const say = text => q("cstatus").textContent = text;
+const myTurn = () => mode === "cpu" ? game.turn() === "w" : mode === "two" || (net?.joined && game.turn() === net.me);
+
+function render() {
+  const flip = net?.me === "b";
+  const targets = selected ? game.moves({ square: selected, verbose: true }).map(m => m.to) : [];
+  const squares = [];
+  for (let i = 0; i < 64; i++) {
+    const n = flip ? 63 - i : i;
+    const row = Math.floor(n / 8), col = n % 8;
+    const name = "abcdefgh"[col] + (8 - row);
+    const piece = game.get(name);
+    const b = document.createElement("button");
+    b.dataset.sq = name;
+    b.textContent = piece ? ICON[piece.type] + "\uFE0E" : "";
+    b.className = [(row + col) % 2 ? "" : "light", piece?.color || "",
+      name === selected ? "sel" : "", targets.includes(name) ? "hint" : ""].join(" ");
+    b.onclick = () => tap(name);
+    squares.push(b);
+  }
+  q("cboard").replaceChildren(...squares);
+  q("cscore").textContent = `White ${score.w} · Draw ${score.d} · Black ${score.b}`;
+  const side = game.turn() === "w" ? "White" : "Black";
+  if (mode === "net" && !net) say("Room banao ya code dalo (login zaroori)");
+  else if (net && !net.joined) say("Code " + net.code + " dost ko bhejo");
+  else if (game.isCheckmate()) say("Checkmate! " + (game.turn() === "w" ? "Black" : "White") + " jeeta 🎉");
+  else if (game.isDraw()) say("Match draw!");
+  else say(side + " ki baari" + (game.isCheck() ? " · CHECK!" : ""));
+}
+
+function tap(name) {
+  if (!myTurn() || game.isGameOver()) return;
+  if (selected && game.moves({ square: selected, verbose: true }).some(m => m.to === name)) {
+    const from = selected;
+    selected = null;
+    return move({ from, to: name, promotion: "q" }); // pyada hamesha queen banta hai
+  }
+  selected = game.get(name)?.color === game.turn() ? name : null;
+  render();
+}
+
+function move(m) {
+  game.move(m);
+  if (game.isGameOver() && !counted) {
+    counted = true;
+    if (!net) score[game.isCheckmate() ? (game.turn() === "w" ? "b" : "w") : "d"]++;
+    else score[game.isCheckmate() ? net.me : "d"]++;
+  }
+  render();
+  if (net) net.save();
+  if (mode === "cpu" && game.turn() === "b" && !game.isGameOver()) timer = setTimeout(() => move(think()), 400);
+}
+
+// Simple computer: apni chaal aur aapka jawab dekhta hai
+function material() {
+  return game.board().flat().reduce((sum, p) => p ? sum + (p.color === "b" ? 1 : -1) * VALUE[p.type] : sum, 0);
+}
+function think() {
+  let best = -Infinity, picks = [];
+  for (const m of game.moves()) {
+    game.move(m);
+    let worst;
+    if (game.isCheckmate()) worst = 1000;
+    else if (game.isDraw()) worst = 0;
+    else {
+      worst = Infinity;
+      for (const reply of game.moves()) {
+        game.move(reply);
+        worst = Math.min(worst, game.isCheckmate() ? -1000 : material());
+        game.undo();
+      }
+    }
+    game.undo();
+    if (worst > best) { best = worst; picks = [m]; }
+    else if (worst === best) picks.push(m);
+  }
+  return picks[Math.floor(Math.random() * picks.length)];
+}
+
+function reset() {
+  clearTimeout(timer);
+  game = new Chess();
+  selected = null;
+  counted = false;
+  render();
+}
+
+function setMode(next) {
+  net?.stop();
+  net = null;
+  mode = next;
+  score = { w: 0, b: 0, d: 0 };
+  for (const [id, m] of [["ctwo", "two"], ["ccpu", "cpu"], ["cnet", "net"]]) q(id).classList.toggle("on", m === next);
+  q("clobby").classList.toggle("hide", next !== "net");
+  q("cmsgs").replaceChildren();
+  reset();
+}
+
+function addMsg(text, mine) {
+  const line = document.createElement("div");
+  line.textContent = (mine ? "Aap: " : "Dost: ") + text;
+  q("cmsgs").appendChild(line);
+  q("cmsgs").scrollTop = q("cmsgs").scrollHeight;
+}
+
+async function firebase() {
+  const [{ getApp }, db, { getAuth }] = await Promise.all(
+    ["app", "database", "auth"].map(x => import(SDK + x + ".js")));
+  if (!getAuth(getApp()).currentUser) throw new Error("pehle Chat tab me login karo");
+  return { ...db, database: db.getDatabase(getApp()) };
+}
+
+function enter(fb, code, me) {
+  const at = path => fb.ref(fb.database, "rooms/" + code + path);
+  const fail = e => say("Error: " + e.message);
+  let stops = [];
+  net = {
+    me, code, joined: me === "b",
+    save: () => fb.set(at("/chess"), game.pgn() || "-").catch(fail),
+    send: text => fb.push(at("/chat"), { from: me, text }).catch(fail),
+    stop: () => stops.forEach(stop => stop())
+  };
+  q("clobby").classList.add("hide");
+  stops = [
+    fb.onValue(at("/chess"), snap => {
+      const pgn = snap.val();
+      if (!pgn) return;
+      game = new Chess();
+      if (pgn !== "-") game.loadPgn(pgn);
+      selected = null;
+      if (!game.isGameOver()) counted = false;
+      else if (!counted) {
+        counted = true;
+        score[game.isCheckmate() ? (game.turn() === "w" ? "b" : "w") : "d"]++;
+      }
+      render();
+    }, fail),
+    fb.onValue(at("/guest"), snap => { if (snap.val()) net.joined = true; render(); }, fail),
+    fb.onChildAdded(at("/chat"), snap => addMsg(snap.val().text, snap.val().from === me), fail)
+  ];
+  render();
+}
+
+q("ccreate").onclick = async () => {
+  try {
+    const fb = await firebase();
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    reset();
+    await fb.set(fb.ref(fb.database, "rooms/" + code), { chess: "-" });
+    enter(fb, code, "w");
+  } catch (e) { say("Error: " + e.message); }
+};
+q("cjoin").onclick = async () => {
+  const code = q("ccode").value.trim();
+  if (!/^\d{6}$/.test(code)) return say("6 number ka code dalo");
+  try {
+    const fb = await firebase();
+    const room = path => fb.ref(fb.database, "rooms/" + code + path);
+    if (!(await fb.get(room("/chess"))).exists()) return say("Ye chess room nahi mila");
+    const seat = await fb.runTransaction(room("/guest"), g => g ? undefined : true);
+    if (!seat.committed) return say("Room full hai");
+    enter(fb, code, "b");
+  } catch (e) { say("Error: " + e.message); }
+};
+
+q("ctwo").onclick = () => setMode("two");
+q("ccpu").onclick = () => setMode("cpu");
+q("cnet").onclick = () => setMode("net");
+q("cagain").onclick = () => { if (mode === "net" && !net) return; reset(); net?.save(); };
+q("cform").onsubmit = e => {
+  e.preventDefault();
+  const text = q("cmsg").value.trim();
+  if (!text) return;
+  if (net) net.send(text); else addMsg(text, true);
+  q("cmsg").value = "";
+};
+q("cback").onclick = () => go("games");
+
+const card = [...document.querySelectorAll("#games button")].find(b => b.textContent.includes("Chess"));
+card.disabled = false;
+card.querySelector("small").textContent = "Computer, 2 player ya online";
+card.onclick = () => { go("chess"); document.body.classList.add("playing"); };
+
+setMode("cpu");
+// === FILE KHATAM ===
+</script>
+<script type="module">
+// RYNOX Watch: YouTube video dost ke saath (ye file apna screen khud banati hai)
+const q = id => document.getElementById(id);
+const SDK = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
+
+q("watch").innerHTML = `
+  <h2>🎬 Saath Dekho</h2>
+  <div id="wlobby" class="line">
+    <button class="main" id="wcreate">Room banao</button>
+    <input class="field" id="wcode" inputmode="numeric" maxlength="6" placeholder="Code">
+    <button class="main" id="wjoin">Join</button>
+  </div>
+  <p id="wstatus">Login karke room banao ya code dalo</p>
+  <div id="wroom" class="hide">
+    <div style="aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden"><div id="wplayer"></div></div>
+    <div class="line" style="margin-top:10px;justify-content:center">
+      <button class="main" id="wback">⏪ 10</button>
+      <button class="main" id="wplay">▶️</button>
+      <button class="main" id="wpause">⏸️</button>
+      <button class="main" id="wfwd">10 ⏩</button>
+      <button class="main" id="wsync">🔄</button>
+    </div>
+    <form id="wload" class="line">
+      <input class="field" id="wlink" placeholder="YouTube link paste karo">
+      <button class="main">Lagao</button>
+    </form>
+    <div class="chatbox">
+      <div id="wmsgs" style="height:18vh;overflow-y:auto"></div>
+      <form id="wform" class="line" style="margin:8px 0 0">
+        <input class="field" id="wmsg" placeholder="Message likho..." autocomplete="off" maxlength="200">
+        <button class="main">Bhejo</button>
+      </form>
+    </div>
+    <button id="wleave" style="color:#f43f5e;margin-top:10px">Room chhodo</button>
+  </div>`;
+
+let fb, room = null, state = null, player = null, ready = null, offset = 0;
+const say = text => q("wstatus").textContent = text;
+const fail = e => say("Error: " + e.message);
+const now = () => Date.now() + offset;
+
+// Room ke hisaab se video abhi kis second par hona chahiye
+const target = () => state.t + (state.playing ? Math.max(0, now() - state.ts) / 1000 : 0);
+
+function videoId(link) {
+  const m = link.trim().match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/|\/embed\/|^)([\w-]{11})(?:[?&#/]|$)/);
+  return m && m[1];
+}
+
+function loadPlayer() {
+  return ready ||= new Promise(done => {
+    const make = () => {
+      player = new YT.Player("wplayer", {
+        width: "100%", height: "100%",
+        playerVars: { playsinline: 1, rel: 0 },
+        events: {
+          onReady: () => done(),
+          onError: e => say("Ye video yahan nahi chal sakta (" + e.data + "), doosra try karo")
+        }
+      });
+    };
+    if (window.YT?.Player) return make();
+    window.onYouTubeIframeAPIReady = make;
+    const tag = document.createElement("script");
+    tag.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(tag);
+  });
+}
+
+async function apply() {
+  if (!state?.v) return;
+  await loadPlayer();
+  const at = target();
+  if (player.getVideoData()?.video_id !== state.v) {
+    player[state.playing ? "loadVideoById" : "cueVideoById"](state.v, at);
+  } else {
+    player.seekTo(at, true);
+    player[state.playing ? "playVideo" : "pauseVideo"]();
+  }
+}
+
+async function firebase() {
+  const [{ getApp }, db, { getAuth }] = await Promise.all(
+    ["app", "database", "auth"].map(x => import(SDK + x + ".js")));
+  if (!getAuth(getApp()).currentUser) throw new Error("pehle Chat tab me login karo");
+  fb = { ...db, database: db.getDatabase(getApp()), uid: getAuth(getApp()).currentUser.uid };
+  offset = (await fb.get(fb.ref(fb.database, ".info/serverTimeOffset"))).val() || 0;
+}
+
+const at = path => fb.ref(fb.database, "rooms/" + room.code + path);
+
+function enter(code) {
+  room = { code, stops: [] };
+  q("wlobby").classList.add("hide");
+  q("wroom").classList.remove("hide");
+  q("wmsgs").replaceChildren();
+  say("Room code: " + code);
+  room.stops = [
+    fb.onValue(at("/watch"), snap => { state = snap.val(); apply().catch(fail); }, fail),
+    fb.onChildAdded(at("/chat"), snap => {
+      const line = document.createElement("div");
+      line.textContent = (snap.val().from === fb.uid ? "Aap: " : "Dost: ") + snap.val().text;
+      q("wmsgs").appendChild(line);
+      q("wmsgs").scrollTop = q("wmsgs").scrollHeight;
+    }, fail)
+  ];
+}
+
+function publish(change) {
+  if (!room || !state) return;
+  const t = player?.getCurrentTime?.() || 0;
+  fb.set(at("/watch"), { v: state.v, playing: state.playing, t, ...change, ts: fb.serverTimestamp() }).catch(fail);
+}
+
+q("wcreate").onclick = async () => {
+  try {
+    await firebase();
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await fb.set(fb.ref(fb.database, "rooms/" + code), { watch: { v: "", playing: false, t: 0, ts: fb.serverTimestamp() } });
+    enter(code);
+  } catch (e) { fail(e); }
+};
+q("wjoin").onclick = async () => {
+  const code = q("wcode").value.trim();
+  if (!/^\d{6}$/.test(code)) return say("6 number ka code dalo");
+  try {
+    await firebase();
+    if (!(await fb.get(fb.ref(fb.database, "rooms/" + code + "/watch"))).exists()) return say("Ye watch room nahi mila");
+    enter(code);
+  } catch (e) { fail(e); }
+};
+q("wload").onsubmit = e => {
+  e.preventDefault();
+  const v = videoId(q("wlink").value);
+  if (!v) return say("YouTube link sahi nahi hai");
+  say("Room code: " + room.code);
+  publish({ v, playing: true, t: 0 });
+  q("wlink").value = "";
+};
+q("wplay").onclick = () => publish({ playing: true });
+q("wpause").onclick = () => publish({ playing: false });
+q("wback").onclick = () => publish({ t: Math.max(0, (player?.getCurrentTime?.() || 0) - 10) });
+q("wfwd").onclick = () => publish({ t: (player?.getCurrentTime?.() || 0) + 10 });
+q("wsync").onclick = () => apply().catch(fail);
+q("wform").onsubmit = e => {
+  e.preventDefault();
+  const text = q("wmsg").value.trim();
+  if (!text || !room) return;
+  fb.push(at("/chat"), { from: fb.uid, text }).catch(fail);
+  q("wmsg").value = "";
+};
+q("wleave").onclick = () => {
+  room.stops.forEach(stop => stop());
+  room = state = null;
+  player?.stopVideo?.();
+  q("wroom").classList.add("hide");
+  q("wlobby").classList.remove("hide");
+  say("Room chhod diya");
+};
+// === FILE KHATAM ===
+</script>
+</body>
+</html>
