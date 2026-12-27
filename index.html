@@ -445,7 +445,7 @@ const pending = { invites: false, requests: false };
 let replyTo = "", lastSeen = {};
 let picked = null, editing = null;
 let friends = {}, presence = {}, watching = {}, myConn = null;
-const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch", race: "Car Racing", draw: "Drawing", rps: "Rock Paper Scissors", tot: "This or That" };
+const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch", race: "Car Racing", draw: "Drawing", rps: "Rock Paper Scissors", tot: "This or That", four: "Four in a Row", hang: "Hangman", word: "Word Guess" };
 const dot = uid => presence[uid] ? "🟢" : "⚪";
 
 function when(ms) {
@@ -575,7 +575,9 @@ async function start(user) {
 async function accept(uid, kind, code) {
   await remove(at("invites/" + me.uid + "/" + uid));
   window.rival = uid;
-  if (kind === "rps" || kind === "tot") {
+  if (kind === "four" || kind === "hang" || kind === "word") {
+    window.openParty(kind); window.joinParty(code);
+  } else if (kind === "rps" || kind === "tot") {
     window.openMini(kind); window.joinMini(code);
   } else if (kind === "draw") {
     window.openDraw(); window.joinDraw(code);
@@ -714,7 +716,8 @@ $("mDelete").onclick = () => {
 
 async function invite(kind, to) {
   const create = { ttt: window.createRoom, chess: window.createChess, watch: window.createWatch, race: window.createRace, draw: window.createDraw,
-    rps: () => window.createMini("rps"), tot: () => window.createMini("tot") }[kind];
+    rps: () => window.createMini("rps"), tot: () => window.createMini("tot"),
+    four: () => window.createParty("four"), hang: () => window.createParty("hang"), word: () => window.createParty("word") }[kind];
   window.rival = to;
   const code = await create();
   if (code) set(at("invites/" + to + "/" + me.uid), { code, game: kind, name: me.name })
@@ -2069,6 +2072,425 @@ document.addEventListener("visibilitychange", () => {
 });
 lockLabel();
 lock();
+</script>
+<script type="module">
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, get, set, push, onValue, runTransaction }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const q = id => document.getElementById(id);
+const auth = getAuth(getApp()), db = getDatabase(getApp());
+const at = path => ref(db, path);
+const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+let me = null, partner = null, partnerStop = null;
+
+const TITLES = { four: "🔴 Four in a Row", hang: "🪢 Hangman", word: "🔤 Word Guess" };
+const HANG_WORDS = "PANIPURI MOMOS CHOCOLATE SHAADI PYAAR CHAND BAARISH GULAB SAMOSA JALEBI SAFAR SITARA DOSTI MUSKAN TOHFA KHUSHI SAMUNDAR PAHAD FLOWER BUTTERFLY RAINBOW PROMISE FOREVER TOGETHER SURPRISE BIRTHDAY HOLIDAY PICNIC CAMERA PAINTING GUITAR CUPCAKE".split(" ");
+const FIVE = "HEART SMILE SWEET DREAM HAPPY ANGEL BEACH CANDY DANCE LIGHT MUSIC PARTY RIVER NIGHT MANGO APPLE BREAD CHAIR CLOUD EARTH FRUIT GRAPE HONEY HOUSE JUICE LAUGH LEMON MONEY OCEAN PEACE PIZZA PLANT QUEEN SHINE STONE SUGAR TABLE TIGER WATER WORLD".split(" ");
+
+let kind = "four", mode = "cpu", room = null, state = null, local = null, typed = "", note = "";
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #four{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;max-width:340px;margin:8px auto;padding:8px;border-radius:18px;background:#1d2b6b}
+  #four button{aspect-ratio:1;border-radius:50%;background:#0a0914;padding:0}
+  #four button.p0{background:#f43f5e}#four button.p1{background:#facc15}
+  #four button.hit{box-shadow:0 0 0 3px #fff inset}
+  .keys{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:380px;margin:8px auto}
+  .keys button{width:34px;height:40px;border-radius:9px;background:#2a2647;font-weight:bold}
+  .keys button.wide{width:72px;font-size:13px}
+  .keys button.g,.tile.g{background:#16a34a}.keys button.y,.tile.y{background:#ca8a04}.keys button.n,.tile.n{background:#3f3f46;opacity:.55}
+  .tiles{display:grid;grid-template-columns:repeat(5,46px);gap:5px;justify-content:center;margin:8px 0}
+  .tile{height:42px;display:grid;place-items:center;border-radius:8px;border:1px solid #ffffff30;font-size:21px;font-weight:bold}
+  .secret{font-size:28px;letter-spacing:6px;font-weight:bold;word-break:break-all;margin:10px 0}
+  #gchatList,#dqBox{text-align:left}#gchatList{height:90px;overflow-y:auto;margin:6px 0}
+  .answer{padding:12px;border-radius:14px;background:#1b1830;margin-bottom:8px;word-break:break-word}
+</style>`);
+
+q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="party">
+  <button id="gback" style="display:block;color:#c084fc">← Games</button>
+  <h2 id="gtitle"></h2>
+  <div class="modes" id="gmodes">
+    <button data-m="cpu">Computer</button><button data-m="two">2 Player</button><button data-m="net">Online</button>
+  </div>
+  <div id="globby" class="line" style="flex-wrap:wrap;margin-top:10px">
+    <button class="main" id="gcreate">Room banao</button>
+    <input class="field" id="gcode" inputmode="numeric" maxlength="6" placeholder="Code">
+    <button class="main" id="gjoin">Join</button>
+    <div class="pick" data-kind="four"></div><div class="pick" data-kind="hang"></div><div class="pick" data-kind="word"></div>
+  </div>
+  <p id="gstatus"></p>
+  <div id="garea"></div>
+  <button class="main" id="gagain" style="margin-top:8px">Naya round 🔁</button>
+  <div class="chatbox" id="gchat">
+    <div id="gchatList"></div>
+    <form class="line" id="gchatForm" style="margin:0"><input class="field" id="gmsg" maxlength="200" placeholder="Message" autocomplete="off"><button class="main">Bhejo</button></form>
+  </div>
+</section>
+<section class="screen" id="daily">
+  <button id="qback" style="display:block;color:#c084fc">← Games</button>
+  <h2>❓ Roz ka Sawaal</h2>
+  <div id="dqBox"></div>
+</section>`);
+
+const say = text => q("gstatus").textContent = text;
+const pick = list => list[Math.floor(Math.random() * list.length)];
+
+/* ---------- Four in a Row (7 x 6) ---------- */
+// moves = column numbers ka string; khiladi = (number + starter) % 2
+function grid(moves, starter) {
+  const g = Array(42).fill(null);
+  [...moves].forEach((c, n) => {
+    for (let r = 5; r >= 0; r--) if (g[r * 7 + +c] === null) { g[r * 7 + +c] = (n + starter) % 2; break; }
+  });
+  return g;
+}
+function line(g) {
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
+    const p = g[r * 7 + c];
+    if (p === null) continue;
+    for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      const cells = [0, 1, 2, 3].map(k => [r + dr * k, c + dc * k]);
+      if (cells.every(([y, x]) => y < 6 && x >= 0 && x < 7 && g[y * 7 + x] === p)) return { p, cells: cells.map(([y, x]) => y * 7 + x) };
+    }
+  }
+  return null;
+}
+const free = g => [0, 1, 2, 3, 4, 5, 6].filter(c => g[c] === null);
+function cpuColumn(moves, starter) {
+  const open = free(grid(moves, starter)), turn = (moves.length + starter) % 2;
+  const wins = (m, s) => !!line(grid(m, s));
+  const mine = open.find(c => wins(moves + c, starter));
+  if (mine !== undefined) return mine;
+  // saamne wale ki jeet roko
+  const block = open.find(c => grid(moves + c, starter).some((v, i) => v === turn && (() => {
+    const g = grid(moves + c, starter); g[i] = 1 - turn; return !!line(g);
+  })() && grid(moves, starter)[i] === null));
+  if (block !== undefined) return block;
+  const safe = open.filter(c => !free(grid(moves + c, starter)).some(d => wins(moves + c + d, starter)));
+  const list = safe.length ? safe : open;
+  return pick(list.flatMap(c => Array(4 - Math.abs(3 - c)).fill(c)));
+}
+
+/* ---------- Hangman aur Word Guess ---------- */
+const newSecret = () => pick(kind === "hang" ? HANG_WORDS : FIVE);
+const wrongLetters = d => [...d.guesses].filter(ch => !d.secret.includes(ch));
+const tries = d => (d.guesses.match(/.{5}/g) || []);
+function result(d) { // "win", "lose" ya null
+  if (!d.secret) return null;
+  if (kind === "hang") {
+    if ([...d.secret].every(ch => d.guesses.includes(ch))) return "win";
+    return wrongLetters(d).length >= 6 ? "lose" : null;
+  }
+  if (tries(d).includes(d.secret)) return "win";
+  return tries(d).length >= 6 ? "lose" : null;
+}
+function marks(word, secret) {
+  const out = Array(5).fill("n"), left = {};
+  [...secret].forEach((ch, i) => word[i] === ch ? out[i] = "g" : left[ch] = (left[ch] || 0) + 1);
+  [...word].forEach((ch, i) => { if (out[i] !== "g" && left[ch]) { out[i] = "y"; left[ch]--; } });
+  return out;
+}
+
+/* ---------- State ---------- */
+const fresh = (round = 0) => kind === "four" ? { moves: "", round } : { secret: "", guesses: "", round };
+const data = () => mode === "net" ? state?.data : local;
+const seat = () => !state ? -1 : state.host === me?.uid ? 0 : state.guest === me?.uid ? 1 : -1;
+const setter = d => d.round % 2; // online me baari-baari word rakhna
+
+function change(fn) {
+  if (mode !== "net") { fn(local); return render(); }
+  runTransaction(at("rooms/" + room.code + "/data"), d => {
+    if (d === null) return d;
+    fn(d);
+    return d;
+  }).catch(e => say("Error: " + e.message));
+}
+
+function restart() {
+  typed = ""; note = "";
+  if (mode === "net") return change(d => Object.assign(d, fresh(d.round + 1)));
+  local = fresh((local?.round ?? -1) + 1);
+  if (kind !== "four" && mode === "cpu") local.secret = newSecret();
+  render();
+}
+
+function dropDisc(c) {
+  const d = data();
+  if (!d) return;
+  const starter = d.round % 2, g = grid(d.moves, starter), turn = (d.moves.length + starter) % 2;
+  if (line(g) || g[c] !== null) return;
+  if (mode === "net" && (!state.guest || turn !== seat())) return;
+  if (mode === "cpu" && turn !== 0) return;
+  change(x => { if (x.moves === d.moves) x.moves += c; });
+}
+
+let cpuTimer = null;
+function renderFour(d) {
+  const starter = d.round % 2, g = grid(d.moves, starter), won = line(g), turn = (d.moves.length + starter) % 2;
+  const box = el("div"); box.id = "four";
+  g.forEach((p, i) => {
+    const b = el("button", "", (p === null ? "" : "p" + p) + (won?.cells.includes(i) ? " hit" : ""));
+    b.setAttribute("aria-label", "column " + (i % 7 + 1));
+    b.onclick = () => dropDisc(i % 7);
+    box.append(b);
+  });
+  q("garea").replaceChildren(box);
+  const color = p => p ? "🟡" : "🔴";
+  const who = p => mode === "cpu" ? (p ? "Computer" : "Aap") : mode === "net" ? (p === seat() ? "Aap" : "Dost") : "Player " + (p + 1);
+  const over = won || !free(g).length;
+  if (won) say(color(won.p) + " " + who(won.p) + (who(won.p) === "Aap" ? " jeete! 🎉" : " jeeta! 🎉"));
+  else if (over) say("Barabar!");
+  else say(color(turn) + " " + who(turn) + " ki baari");
+  if (won && mode === "net" && won.p === seat()) window.reportWin?.("four" + room.code + "-" + d.round);
+  clearTimeout(cpuTimer);
+  if (!over && mode === "cpu" && turn === 1) cpuTimer = setTimeout(() => {
+    if (local !== d || mode !== "cpu" || kind !== "four") return;
+    d.moves += cpuColumn(d.moves, starter); render();
+  }, 500);
+  q("gagain").classList.toggle("hide", !over);
+}
+
+function press(key) {
+  const d = data();
+  if (!d || result(d)) return;
+  note = "";
+  const needSecret = !d.secret;
+  if (!needSecret && kind === "hang") return change(x => { if (!x.guesses.includes(key)) x.guesses += key; });
+  const max = kind === "hang" ? 12 : 5;
+  if (key === "⌫") typed = typed.slice(0, -1);
+  else if (key === "OK") {
+    const min = kind === "hang" ? 3 : 5;
+    if (typed.length < min) note = min + " letters chahiye";
+    else {
+      const word = typed; typed = "";
+      return change(x => { if (needSecret) x.secret = word; else x.guesses += word; });
+    }
+  } else if (typed.length < max) typed += key;
+  render();
+}
+
+function keyboard(colors, withEnter) {
+  const box = el("div", "", "keys");
+  const keys = [..."QWERTYUIOPASDFGHJKLZXCVBNM", ...(withEnter ? ["⌫", "OK"] : [])];
+  box.append(...keys.map(k => {
+    const b = el("button", k, (colors[k] || "") + (k === "OK" || k === "⌫" ? " wide" : ""));
+    b.onclick = () => press(k);
+    return b;
+  }));
+  return box;
+}
+
+function renderSecret(d) {
+  const area = q("garea");
+  area.replaceChildren();
+  const over = result(d);
+  q("gagain").classList.toggle("hide", !(over || (mode === "cpu" && d.secret)));
+  // kaun word rakhega aur kaun pehchanega
+  const iSet = mode === "net" && seat() === setter(d);
+  if (!d.secret) {
+    if (mode === "net" && !iSet) return say("Dost word soch raha hai...");
+    say(note || (mode === "two" ? "Player " + (setter(d) + 1) + ": chupke se word likho" : "Dost ke liye " + (kind === "hang" ? "word (3-12 letter)" : "5 letter ka word") + " likho"));
+    return area.append(el("div", "•".repeat(typed.length) || "_", "secret"), keyboard({}, true));
+  }
+  const colors = {};
+  if (kind === "hang") {
+    for (const ch of d.guesses) colors[ch] = d.secret.includes(ch) ? "g" : "n";
+    const wrong = wrongLetters(d).length;
+    area.append(el("div", "❤️".repeat(Math.max(0, 6 - wrong)) + "🖤".repeat(Math.min(6, wrong))),
+      el("div", [...d.secret].map(ch => over || d.guesses.includes(ch) ? ch : "_").join(" "), "secret"));
+  } else {
+    const done = tries(d), tiles = el("div", "", "tiles");
+    for (let row = 0; row < 6; row++) {
+      const word = done[row] || (row === done.length && !over && !iSet ? typed : "");
+      const mark = done[row] ? marks(done[row], d.secret) : [];
+      for (let i = 0; i < 5; i++) {
+        tiles.append(el("div", word[i] || "", "tile " + (mark[i] || "")));
+        if (mark[i] && colors[word[i]] !== "g") colors[word[i]] = mark[i] === "g" || colors[word[i]] !== "y" ? mark[i] : "y";
+      }
+    }
+    area.append(tiles);
+  }
+  if (over) {
+    const mine = mode === "net" ? (over === "win") !== iSet : over === "win";
+    say(mode === "net" ? (mine ? "Aap jeete! 🎉" : "Dost jeeta!") + " Word: " + d.secret
+      : (over === "win" ? "Pehchan liya! 🎉" : "Nahi pehchana.") + " Word: " + d.secret);
+    if (mode === "net" && mine) window.reportWin?.(kind + room.code + "-" + d.round);
+    return;
+  }
+  if (iSet) return say("Aapka word: " + d.secret + " · dost pehchan raha hai");
+  say(note || (kind === "hang" ? "Ek letter chuno" : "Word likho aur OK dabao · 🟩 sahi jagah, 🟨 galat jagah"));
+  area.append(keyboard(colors, kind === "word"));
+}
+
+/* ---------- Screen ---------- */
+function render() {
+  q("gtitle").textContent = TITLES[kind];
+  document.querySelectorAll("#gmodes button").forEach(b => {
+    b.classList.toggle("on", b.dataset.m === mode);
+  });
+  document.querySelectorAll("#globby .pick").forEach(p => p.classList.toggle("hide", p.dataset.kind !== kind));
+  q("globby").classList.toggle("hide", mode !== "net" || !!room);
+  q("gchat").classList.toggle("hide", !room);
+  const d = data();
+  if (!d) {
+    q("garea").replaceChildren();
+    q("gagain").classList.add("hide");
+    return say(room ? "Room judh raha hai..." : "Dost ko bulao, ya code se join karo");
+  }
+  kind === "four" ? renderFour(d) : renderSecret(d);
+  if (room && !state.guest) say("Code " + room.code + " · dost ka wait...");
+}
+
+function leave() {
+  room?.stops.forEach(stop => stop());
+  room = null; state = null; typed = ""; note = "";
+  clearTimeout(cpuTimer);
+  q("gchatList").replaceChildren();
+}
+
+function setMode(m) {
+  leave();
+  mode = m; local = null;
+  if (m === "net") return render();
+  restart();
+}
+
+function open(type) {
+  leave();
+  kind = type;
+  go("party");
+  document.body.classList.add("playing");
+  setMode("cpu");
+}
+
+function enter(code) {
+  leave();
+  mode = "net";
+  room = { code, stops: [] };
+  room.stops.push(onValue(at("rooms/" + code), s => {
+    if (!room || !s.val()) return;
+    const v = s.val();
+    state = { host: v.host, guest: v.guest, data: { secret: "", guesses: "", moves: "", round: 0, ...v.data } };
+    render();
+  }, e => say("Error: " + e.message)));
+  room.stops.push(onValue(at("rooms/" + code + "/chat"), s => {
+    const list = q("gchatList");
+    list.replaceChildren(...Object.values(s.val() || {}).map(m => el("p", (m.from === me.uid ? "Aap: " : "Dost: ") + m.text)));
+    list.scrollTop = list.scrollHeight;
+  }));
+  render();
+}
+
+async function create(type) {
+  if (!me) return say("Pehle Chat tab me login karo");
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  kind = type;
+  try {
+    await set(at("rooms/" + code), { party: type, host: me.uid, data: fresh() });
+    enter(code);
+    return code;
+  } catch (e) { say("Error: " + e.message); }
+}
+
+async function join(code) {
+  if (!me) return say("Pehle Chat tab me login karo");
+  if (!/^\d{6}$/.test(code)) return say("6 number ka code dalo");
+  try {
+    const v = (await get(at("rooms/" + code))).val();
+    if (!v?.party) return say("Ye room nahi mila");
+    if (v.host !== me.uid) {
+      const res = await runTransaction(at("rooms/" + code + "/guest"), g => g === null || g === me.uid ? me.uid : undefined);
+      if (!res.committed) return say("Room bhar gaya hai");
+    }
+    kind = v.party;
+    enter(code);
+  } catch (e) { say("Error: " + e.message); }
+}
+
+document.querySelectorAll("#gmodes button").forEach(b => b.onclick = () => setMode(b.dataset.m));
+q("gcreate").onclick = () => create(kind);
+q("gjoin").onclick = () => join(q("gcode").value.trim());
+q("gagain").onclick = restart;
+q("gback").onclick = () => { leave(); mode = "cpu"; go("games"); };
+q("gchatForm").onsubmit = e => {
+  e.preventDefault();
+  const text = q("gmsg").value.trim();
+  if (!text || !room) return;
+  q("gmsg").value = "";
+  push(at("rooms/" + room.code + "/chat"), { from: me.uid, text }).catch(err => say("Error: " + err.message));
+};
+
+window.openParty = type => { open(type); setMode("net"); };
+window.createParty = create;
+window.joinParty = join;
+
+/* ---------- Roz ka Sawaal ---------- */
+const DAILY = [
+  "Hamari pehli mulakaat me tumhe sabse achha kya laga?", "Meri kaunsi aadat tumhe sabse pyari lagti hai?",
+  "Aaj kis baat par tum muskuraye?", "Agar kal ghoomne ja sakein to kahan chaloge?", "Mere saath sabse yaadgaar din kaunsa tha?",
+  "Meri banayi ya di hui kaunsi cheez tumhe sabse pasand hai?", "Agle saal hum dono kya zaroor karein?",
+  "Kaunsa gaana sunkar meri yaad aati hai?", "Tumhara perfect Sunday kaisa hoga?", "Mujhme kya badla hai jo tumhe achha laga?",
+  "Bachpan ki sabse mazedaar yaad kaunsi hai?", "Aaj khane me kya milta to din ban jata?", "Mujhe ek cheez ke liye thank you bolo",
+  "Kaunsi baat tum mujhse kehna chahte the par kahi nahi?", "Hamare ghar me ek cheez zaroor kya honi chahiye?",
+  "Tumhe kab sabse zyada pyaar mehsoos hota hai?", "Agar ek superpower mile to kya loge?", "Meri kaunsi photo tumhe sabse achhi lagti hai?",
+  "Hum dono ki jodi ko teen shabdon me batao", "Is hafte mujhse kya chahiye?", "Pehli baar mere baare me kya socha tha?",
+  "Kaunsa sapna hai jo saath me poora karna hai?", "Gussa ho to tumhe kaise manaun?", "Meri kaunsi baat par hansi aati hai?",
+  "Koi nayi cheez jo saath me seekhni hai?", "Aaj ka din 10 me se kitna, aur kyun?", "Hamari movie bane to uska naam kya ho?",
+  "Sabse achha tohfa jo tumhe mila?", "Raat ko aakhri khayal kya aata hai?", "Mere liye ek chhoti si tareef likho"
+];
+let dayStop = null;
+const today = () => new Date().toLocaleDateString("en-CA");
+const dayNumber = () => Math.round(Date.parse(today()) / 864e5);
+
+function drawDaily(answers) {
+  const box = q("dqBox");
+  box.replaceChildren(el("div", DAILY[dayNumber() % DAILY.length], "hero"));
+  if (!me) return box.append(el("p", "Pehle Chat tab me login karo"));
+  if (!partner) return box.append(el("p", "Home par apna partner chuno, tab dono jawab de sakoge"));
+  const mine = answers[me.uid], theirs = answers[partner];
+  if (mine) {
+    box.append(el("div", "Aap: " + mine, "answer"),
+      el("div", theirs ? "Partner: " + theirs : "Partner ne abhi jawab nahi diya ⏳", "answer"));
+    return;
+  }
+  if (theirs) box.append(el("p", "Partner ne jawab de diya hai 🔒 Apna likho tab dikhega"));
+  const input = el("input", "", "field");
+  Object.assign(input, { maxLength: 300, placeholder: "Apna jawab" });
+  const send = el("button", "Jawab do", "main");
+  const path = "couple/" + [me.uid, partner].sort().join("/") + "/daily/" + today() + "/" + me.uid;
+  send.onclick = () => input.value.trim() && set(at(path), input.value.trim()).catch(e => box.append(el("p", "Error: " + e.message)));
+  box.append(input, send);
+}
+
+function openDaily() {
+  go("daily");
+  document.body.classList.add("playing");
+  dayStop?.();
+  dayStop = null;
+  drawDaily({});
+  if (me && partner) dayStop = onValue(at("couple/" + [me.uid, partner].sort().join("/") + "/daily/" + today()),
+    s => drawDaily(s.val() || {}), e => q("dqBox").append(el("p", "Error: " + e.message)));
+}
+q("qback").onclick = () => { dayStop?.(); dayStop = null; go("games"); };
+
+for (const [title, sub, run] of [
+  [TITLES.four, "Computer, 2 player ya online", () => open("four")],
+  [TITLES.hang, "Word pehchano", () => open("hang")],
+  [TITLES.word, "6 mauke, 5 letter", () => open("word")],
+  ["❓ Roz ka Sawaal", "Dono jawab do, phir dekho", openDaily]
+]) {
+  const card = el("button", "", "card row");
+  card.append(el("b", title), el("small", sub));
+  card.onclick = run;
+  q("games").appendChild(card);
+}
+
+onAuthStateChanged(auth, user => {
+  partnerStop?.(); partnerStop = null; dayStop?.(); dayStop = null;
+  me = user; partner = null;
+  if (user) partnerStop = onValue(at("partner/" + user.uid), s => { partner = s.val(); });
+});
 </script>
 </body>
 </html>
