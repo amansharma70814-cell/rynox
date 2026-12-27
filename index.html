@@ -445,7 +445,7 @@ const pending = { invites: false, requests: false };
 let replyTo = "", lastSeen = {};
 let picked = null, editing = null;
 let friends = {}, presence = {}, watching = {}, myConn = null;
-const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch", race: "Car Racing", draw: "Drawing", rps: "Rock Paper Scissors", tot: "This or That", four: "Four in a Row", hang: "Hangman", word: "Word Guess" };
+const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch", race: "Car Racing", draw: "Drawing", rps: "Rock Paper Scissors", tot: "This or That", four: "Four in a Row", hang: "Hangman", word: "Word Guess", ludo: "Ludo" };
 const dot = uid => presence[uid] ? "🟢" : "⚪";
 
 function when(ms) {
@@ -575,7 +575,7 @@ async function start(user) {
 async function accept(uid, kind, code) {
   await remove(at("invites/" + me.uid + "/" + uid));
   window.rival = uid;
-  if (kind === "four" || kind === "hang" || kind === "word") {
+  if (kind === "four" || kind === "hang" || kind === "word" || kind === "ludo") {
     window.openParty(kind); window.joinParty(code);
   } else if (kind === "rps" || kind === "tot") {
     window.openMini(kind); window.joinMini(code);
@@ -717,7 +717,8 @@ $("mDelete").onclick = () => {
 async function invite(kind, to) {
   const create = { ttt: window.createRoom, chess: window.createChess, watch: window.createWatch, race: window.createRace, draw: window.createDraw,
     rps: () => window.createMini("rps"), tot: () => window.createMini("tot"),
-    four: () => window.createParty("four"), hang: () => window.createParty("hang"), word: () => window.createParty("word") }[kind];
+    four: () => window.createParty("four"), hang: () => window.createParty("hang"), word: () => window.createParty("word"),
+    ludo: () => window.createParty("ludo") }[kind];
   window.rival = to;
   const code = await create();
   if (code) set(at("invites/" + to + "/" + me.uid), { code, game: kind, name: me.name })
@@ -2085,7 +2086,7 @@ const at = path => ref(db, path);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 let me = null, partner = null, partnerStop = null;
 
-const TITLES = { four: "🔴 Four in a Row", hang: "🪢 Hangman", word: "🔤 Word Guess" };
+const TITLES = { four: "🔴 Four in a Row", hang: "🪢 Hangman", word: "🔤 Word Guess", ludo: "🎲 Ludo" };
 const HANG_WORDS = "PANIPURI MOMOS CHOCOLATE SHAADI PYAAR CHAND BAARISH GULAB SAMOSA JALEBI SAFAR SITARA DOSTI MUSKAN TOHFA KHUSHI SAMUNDAR PAHAD FLOWER BUTTERFLY RAINBOW PROMISE FOREVER TOGETHER SURPRISE BIRTHDAY HOLIDAY PICNIC CAMERA PAINTING GUITAR CUPCAKE".split(" ");
 const FIVE = "HEART SMILE SWEET DREAM HAPPY ANGEL BEACH CANDY DANCE LIGHT MUSIC PARTY RIVER NIGHT MANGO APPLE BREAD CHAIR CLOUD EARTH FRUIT GRAPE HONEY HOUSE JUICE LAUGH LEMON MONEY OCEAN PEACE PIZZA PLANT QUEEN SHINE STONE SUGAR TABLE TIGER WATER WORLD".split(" ");
 
@@ -2103,6 +2104,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .tiles{display:grid;grid-template-columns:repeat(5,46px);gap:5px;justify-content:center;margin:8px 0}
   .tile{height:42px;display:grid;place-items:center;border-radius:8px;border:1px solid #ffffff30;font-size:21px;font-weight:bold}
   .secret{font-size:28px;letter-spacing:6px;font-weight:bold;word-break:break-all;margin:10px 0}
+  #ludo{display:block;width:100%;max-width:min(420px,62vh);margin:6px auto;border-radius:10px}
+  #ludo .pulse{animation:pulse .8s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.25}}
+  .die{display:inline-flex;align-items:center;gap:10px;padding:4px 22px;border-radius:18px;border:3px solid;background:#1b1830}
+  .die span{font-size:52px;line-height:1.1}.die:disabled{opacity:.55}
   #gchatList,#dqBox{text-align:left}#gchatList{height:90px;overflow-y:auto;margin:6px 0}
   .answer{padding:12px;border-radius:14px;background:#1b1830;margin-bottom:8px;word-break:break-word}
 </style>`);
@@ -2117,7 +2122,7 @@ q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="part
     <button class="main" id="gcreate">Room banao</button>
     <input class="field" id="gcode" inputmode="numeric" maxlength="6" placeholder="Code">
     <button class="main" id="gjoin">Join</button>
-    <div class="pick" data-kind="four"></div><div class="pick" data-kind="hang"></div><div class="pick" data-kind="word"></div>
+    <div class="pick" data-kind="four"></div><div class="pick" data-kind="hang"></div><div class="pick" data-kind="word"></div><div class="pick" data-kind="ludo"></div>
   </div>
   <p id="gstatus"></p>
   <div id="garea"></div>
@@ -2192,8 +2197,129 @@ function marks(word, secret) {
   return out;
 }
 
+/* ---------- Ludo (2 khiladi: laal aur peela) ---------- */
+// pos: -1 ghar, 0-50 raasta, 51-55 apni gali, 56 pahunch gayi
+const TRACK = "1,6 2,6 3,6 4,6 5,6 6,5 6,4 6,3 6,2 6,1 6,0 7,0 8,0 8,1 8,2 8,3 8,4 8,5 9,6 10,6 11,6 12,6 13,6 14,6 14,7 14,8 13,8 12,8 11,8 10,8 9,8 8,9 8,10 8,11 8,12 8,13 8,14 7,14 6,14 6,13 6,12 6,11 6,10 6,9 5,8 4,8 3,8 2,8 1,8 0,8 0,7 0,6".split(" ").map(s => s.split(",").map(Number));
+const SAFE = [0, 8, 13, 21, 26, 34, 39, 47], START = [0, 26], RED = "#e11d48", YELLOW = "#eab308", COLORS = [RED, YELLOW];
+const square = (p, pos) => (START[p] + pos) % 52;
+const tokens = d => d.p.split(",").map(Number);
+const winner = d => [0, 1].find(p => tokens(d).slice(p * 4, p * 4 + 4).every(v => v === 56));
+const movable = (d, die) => [0, 1, 2, 3].map(i => d.turn * 4 + i)
+  .filter(i => { const v = tokens(d)[i]; return v < 0 ? die === 6 : v + die <= 56; });
+
+function moved(d, i, die) { // goti chalne ke baad kya hoga
+  const t = tokens(d), p = Math.floor(i / 4), to = t[i] < 0 ? 0 : t[i] + die;
+  t[i] = to;
+  let cut = 0;
+  if (to <= 50 && !SAFE.includes(square(p, to))) t.forEach((v, j) => {
+    if (Math.floor(j / 4) !== p && v >= 0 && v <= 50 && square(1 - p, v) === square(p, to)) { t[j] = -1; cut++; }
+  });
+  return { t, to, cut };
+}
+
+function rollDie() {
+  const d = data();
+  if (!d || d.die || winner(d) !== undefined) return;
+  if (mode === "net" && (!state.guest || d.turn !== seat())) return;
+  const die = 1 + Math.floor(Math.random() * 6), n = d.n;
+  change(x => {
+    if (x.n !== n || x.die) return;
+    x.n++; x.last = die; x.by = x.turn;
+    x.sixes = die === 6 ? x.sixes + 1 : 0;
+    if (x.sixes === 3 || !movable(x, die).length) { x.turn = 1 - x.turn; x.sixes = 0; }
+    else x.die = die;
+  });
+}
+
+function moveToken(i) {
+  const d = data();
+  if (!d || !d.die || !movable(d, d.die).includes(i)) return;
+  if (mode === "net" && d.turn !== seat()) return;
+  const n = d.n;
+  change(x => {
+    if (x.n !== n || !x.die) return;
+    const { t, to, cut } = moved(x, i, x.die);
+    x.n++; x.p = t.join(",");
+    if (!(x.die === 6 || cut || to === 56)) { x.turn = 1 - x.turn; x.sixes = 0; }
+    x.die = 0;
+  });
+}
+
+function cpuToken(d) {
+  const score = i => {
+    const from = tokens(d)[i], { t, to, cut } = moved(d, i, d.die);
+    const danger = v => v >= 0 && v <= 50 && !SAFE.includes(square(1, v)) && t.slice(0, 4).some(o => {
+      if (o < 0 || o > 50) return false;
+      const gap = (square(1, v) - square(0, o) + 52) % 52;
+      return gap >= 1 && gap <= 6 && o + gap <= 50;
+    });
+    return (to === 56 ? 100 : 0) + cut * 80 + (from < 0 ? 50 : 0) + (to > 50 && from <= 50 ? 30 : 0)
+      + (to <= 50 && SAFE.includes(square(1, to)) ? 20 : 0) - (danger(to) ? 35 : 0) + (danger(from) ? 25 : 0) + to / 10;
+  };
+  return movable(d, d.die).sort((a, b) => score(b) - score(a))[0];
+}
+
+function boardSvg(d, can) {
+  const rect = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="#334155" stroke-width=".04"/>`;
+  let svg = rect(0, 0, 15, 15, "#f8fafc");
+  for (const [x, y, c] of [[0, 0, RED], [9, 0, "#16a34a"], [9, 9, YELLOW], [0, 9, "#2563eb"]])
+    svg += rect(x, y, 6, 6, c) + `<rect x="${x + 1}" y="${y + 1}" width="4" height="4" rx=".6" fill="#fff"/>`;
+  TRACK.forEach(([x, y], i) => {
+    svg += rect(x, y, 1, 1, i === 0 ? RED : i === 26 ? YELLOW : "#fff");
+    if (SAFE.includes(i)) svg += `<text x="${x + .5}" y="${y + .82}" font-size=".9" text-anchor="middle" fill="#475569">★</text>`;
+  });
+  for (let k = 1; k <= 5; k++) svg += rect(k, 7, 1, 1, RED) + rect(14 - k, 7, 1, 1, YELLOW) + rect(7, k, 1, 1, "#16a34a") + rect(7, 14 - k, 1, 1, "#2563eb");
+  svg += `<polygon points="6,6 7.5,7.5 6,9" fill="${RED}"/><polygon points="6,6 9,6 7.5,7.5" fill="#16a34a"/><polygon points="9,6 9,9 7.5,7.5" fill="${YELLOW}"/><polygon points="6,9 7.5,7.5 9,9" fill="#2563eb"/>`;
+
+  const spots = tokens(d).map((v, i) => {
+    const p = Math.floor(i / 4), k = i % 4;
+    if (v < 0) return [(p ? 11 : 2) + (k % 2) * 2, (p ? 11 : 2) + Math.floor(k / 2) * 2];
+    if (v === 56) return [(p ? 8.4 : 6.6), 6.9 + k * .4];
+    const [x, y] = v <= 50 ? TRACK[square(p, v)] : [p ? 14 - (v - 50) : v - 50, 7];
+    return [x + .5, y + .5];
+  });
+  const seen = {};
+  const order = spots.map((_, i) => i).sort((a, b) => can.includes(a) - can.includes(b));
+  for (const i of order) {
+    let [x, y] = spots[i];
+    const key = x + ":" + y, n = seen[key] = (seen[key] || 0) + 1;
+    x += (n - 1) * .18; y -= (n - 1) * .18;
+    svg += `<g data-t="${i}"><circle cx="${x}" cy="${y}" r=".65" fill="transparent"/><circle cx="${x}" cy="${y}" r=".38" fill="${COLORS[Math.floor(i / 4)]}" stroke="#111827" stroke-width=".1"/>`
+      + (can.includes(i) ? `<circle class="pulse" cx="${x}" cy="${y}" r=".53" fill="none" stroke="#7c3aed" stroke-width=".16"/>` : "") + `</g>`;
+  }
+  return `<svg id="ludo" viewBox="0 0 15 15">${svg}</svg>`;
+}
+
+function renderLudo(d) {
+  const win = winner(d), over = win !== undefined;
+  const mine = mode === "net" ? d.turn === seat() : mode === "two" || d.turn === 0;
+  const who = p => mode === "cpu" ? (p ? "Computer" : "Aap") : mode === "net" ? (p === seat() ? "Aap" : "Dost") : (p ? "Peela" : "Laal");
+  const dot = p => p ? "🟡" : "🔴";
+  const can = !over && d.die && mine ? movable(d, d.die) : [];
+  q("garea").innerHTML = boardSvg(d, can);
+  q("garea").querySelectorAll("[data-t]").forEach(g => g.onclick = () => moveToken(+g.dataset.t));
+  const die = el("button", "", "die");
+  die.append(el("span", d.last ? "⚀⚁⚂⚃⚄⚅"[d.last - 1] : "🎲"), el("small", d.last ? dot(d.by) + " " + d.last : ""));
+  die.disabled = over || !mine || !!d.die;
+  die.style.borderColor = COLORS[d.turn];
+  die.onclick = rollDie;
+  q("garea").append(die);
+  q("gagain").classList.toggle("hide", !over);
+  if (over) {
+    say(dot(win) + " " + who(win) + (who(win) === "Aap" ? " jeete! 🎉" : " jeeta! 🎉"));
+    if (mode === "net" && win === seat()) window.reportWin?.("ludo" + room.code + "-" + d.round);
+  } else say(dot(d.turn) + " " + who(d.turn) + " ki baari · " + (d.die ? "goti chuno" : "paasa dabao"));
+  clearTimeout(cpuTimer);
+  if (over) return;
+  const later = (fn, ms) => cpuTimer = setTimeout(() => { if (data() === d && kind === "ludo") fn(); }, ms);
+  const t = tokens(d);
+  if (mode === "cpu" && d.turn === 1) later(() => d.die ? moveToken(cpuToken(d)) : rollDie(), 700);
+  else if (can.length && new Set(can.map(i => t[i])).size === 1) later(() => moveToken(can[0]), 500); // ek hi chaal ho to apne aap
+}
+
 /* ---------- State ---------- */
-const fresh = (round = 0) => kind === "four" ? { moves: "", round } : { secret: "", guesses: "", round };
+const fresh = (round = 0) => kind === "ludo" ? { p: Array(8).fill(-1).join(","), turn: round % 2, die: 0, last: 0, by: 0, sixes: 0, n: 0, round }
+  : kind === "four" ? { moves: "", round } : { secret: "", guesses: "", round };
 const data = () => mode === "net" ? state?.data : local;
 const seat = () => !state ? -1 : state.host === me?.uid ? 0 : state.guest === me?.uid ? 1 : -1;
 const setter = d => d.round % 2; // online me baari-baari word rakhna
@@ -2211,7 +2337,7 @@ function restart() {
   typed = ""; note = "";
   if (mode === "net") return change(d => Object.assign(d, fresh(d.round + 1)));
   local = fresh((local?.round ?? -1) + 1);
-  if (kind !== "four" && mode === "cpu") local.secret = newSecret();
+  if ((kind === "hang" || kind === "word") && mode === "cpu") local.secret = newSecret();
   render();
 }
 
@@ -2338,7 +2464,7 @@ function render() {
     q("gagain").classList.add("hide");
     return say(room ? "Room judh raha hai..." : "Dost ko bulao, ya code se join karo");
   }
-  kind === "four" ? renderFour(d) : renderSecret(d);
+  kind === "four" ? renderFour(d) : kind === "ludo" ? renderLudo(d) : renderSecret(d);
   if (room && !state.guest) say("Code " + room.code + " · dost ka wait...");
 }
 
@@ -2475,6 +2601,7 @@ function openDaily() {
 q("qback").onclick = () => { dayStop?.(); dayStop = null; go("games"); };
 
 for (const [title, sub, run] of [
+  [TITLES.ludo, "Computer, 2 player ya online", () => open("ludo")],
   [TITLES.four, "Computer, 2 player ya online", () => open("four")],
   [TITLES.hang, "Word pehchano", () => open("hang")],
   [TITLES.word, "6 mauke, 5 letter", () => open("word")],
