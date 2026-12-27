@@ -694,6 +694,7 @@ $("dmForm").onsubmit = e => {
   }
   push(at(chatPath(friend)), { from: me.uid, text, time: serverTimestamp(), ...(replyTo && { reply: replyTo }) })
     .catch(err => $("dmList").textContent = "Error: " + err.message);
+  window.notify?.(friend);
   $("dmMsg").value = "";
   setReply("");
 };
@@ -723,6 +724,7 @@ async function invite(kind, to) {
   window.rival = to;
   const code = await create();
   if (code) set(at("invites/" + to + "/" + me.uid), { code, game: kind, name: me.name })
+    .then(() => window.notify?.(to))
     .catch(e => alert("Invite nahi gaya: " + e.message));
 }
 </script>
@@ -991,6 +993,8 @@ q("watch").innerHTML = `
       <input class="field" id="wlink" placeholder="YouTube link paste karo">
       <button class="main">Lagao</button>
     </form>
+    <p style="margin:12px 0 0">➕ Aur dosto ko isi room me bulao (ya code <b id="wshare"></b> bhejo)</p>
+    <div class="pick" data-kind="watch"></div>
     <div class="chatbox">
       <div id="wmsgs" style="height:18vh;overflow-y:auto"></div>
       <form id="wform" class="line" style="margin:8px 0 0">
@@ -1051,6 +1055,7 @@ async function firebase() {
     ["app", "database", "auth"].map(x => import(SDK + x + ".js")));
   if (!getAuth(getApp()).currentUser) throw new Error("pehle Chat tab me login karo");
   fb = { ...db, database: db.getDatabase(getApp()), uid: getAuth(getApp()).currentUser.uid };
+  fb.name = (await fb.get(fb.ref(fb.database, "users/" + fb.uid + "/name"))).val() || "Dost";
   // .info wale path get() se nahi padhe jaate, onValue chahiye
   fb.onValue(fb.ref(fb.database, ".info/serverTimeOffset"), snap => offset = snap.val() || 0, { onlyOnce: true });
 }
@@ -1063,11 +1068,12 @@ function enter(code) {
   q("wroom").classList.remove("hide");
   q("wmsgs").replaceChildren();
   say("Room code: " + code);
+  q("wshare").textContent = code;
   room.stops = [
     fb.onValue(at("/watch"), snap => { state = snap.val(); apply().catch(fail); }, fail),
     fb.onChildAdded(at("/chat"), snap => {
       const line = document.createElement("div");
-      line.textContent = (snap.val().from === fb.uid ? "Aap: " : "Dost: ") + snap.val().text;
+      line.textContent = (snap.val().from === fb.uid ? "Aap" : snap.val().name || "Dost") + ": " + snap.val().text;
       q("wmsgs").appendChild(line);
       q("wmsgs").scrollTop = q("wmsgs").scrollHeight;
     }, fail)
@@ -1083,6 +1089,7 @@ function publish(change) {
 async function createWatch() {
   try {
     await firebase();
+    if (room) return room.code; // pehle se room me ho to usi me bulao
     const code = String(Math.floor(100000 + Math.random() * 900000));
     await fb.set(fb.ref(fb.database, "rooms/" + code), { watch: { v: "", playing: false, t: 0, ts: fb.serverTimestamp() } });
     enter(code);
@@ -1117,7 +1124,7 @@ q("wform").onsubmit = e => {
   e.preventDefault();
   const text = q("wmsg").value.trim();
   if (!text || !room) return;
-  fb.push(at("/chat"), { from: fb.uid, text }).catch(fail);
+  fb.push(at("/chat"), { from: fb.uid, name: fb.name, text }).catch(fail);
   q("wmsg").value = "";
 };
 q("wleave").onclick = () => {
@@ -1988,6 +1995,7 @@ q("dmForm").insertAdjacentHTML("beforebegin", `<div class="line" style="margin-b
 function sendMedia(path, label, media) {
   if (media.length > 700000) return alert("File bahut badi hai, chhoti bhejo");
   return push(at(path), { from: me.uid, text: label, media, time: serverTimestamp() })
+    .then(() => window.notify?.(path.split("/").slice(1).find(x => x !== me.uid)))
     .catch(e => alert("Nahi gaya: " + e.message));
 }
 
@@ -2703,7 +2711,7 @@ async function deleteAccount() {
     for (const other in await read("blocked/" + me) || {}) paths["blocked/" + me + "/" + other] = null;
     const id = (await read("users/" + me))?.id;
     if (id) paths["ids/" + id] = null;
-    for (const key of ["users", "partner", "status", "lastSeen"]) paths[key + "/" + me] = null;
+    for (const key of ["users", "partner", "status", "lastSeen", "pushSubs"]) paths[key + "/" + me] = null;
     await onDisconnect(at("lastSeen/" + me)).cancel();
     await update(at("/"), paths); // sab ek saath: fail hua to kuch nahi hatega
     await deleteUser(user);
@@ -2749,6 +2757,79 @@ window.addEventListener("popstate", () => {
     back ? back.click() : go("home");
   }
   arm();
+});
+</script>
+<script type="module">
+/* ---------- Notification ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, set } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const SERVER = "https://rynox-push.amansharma70814.workers.dev";
+const PUBLIC_KEY = "BNoZI8YKAql1R93EWKHUTL64BsXG9BEyNz-TK2BCdVoibxucW7cObYUHBIXnFBRvpQxHHrf6FwN4XdLSse5Epjs";
+const q = id => document.getElementById(id);
+const auth = getAuth(getApp()), db = getDatabase(getApp());
+const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const registration = supported ? navigator.serviceWorker.register("sw.js").catch(() => null) : null;
+
+q("home").insertAdjacentHTML("afterbegin", `<button class="main hide" id="notifyHome" style="width:100%">🔔 Notification chalu karo</button>`);
+q("profile").insertAdjacentHTML("beforeend", `<button class="main hide" id="notifyBtn" style="margin-top:12px"></button><p id="notifyMsg"></p>`);
+
+function paint() {
+  const logged = !!auth.currentUser, on = supported && Notification.permission === "granted";
+  q("notifyHome").classList.toggle("hide", !logged || !supported || on);
+  q("notifyBtn").classList.toggle("hide", !logged);
+  q("notifyBtn").textContent = on ? "🔔 Notification chalu hai" : "🔔 Notification chalu karo";
+}
+
+const bytes = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+
+async function subscribe() {
+  const reg = await registration;
+  if (!reg || !auth.currentUser) return;
+  await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription()
+    || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(PUBLIC_KEY) });
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint)));
+  const key = [...hash.slice(0, 16)].map(b => b.toString(16).padStart(2, "0")).join("");
+  await set(ref(db, "pushSubs/" + auth.currentUser.uid + "/" + key), { endpoint: sub.endpoint });
+}
+
+async function turnOn() {
+  const note = q("notifyMsg");
+  if (!supported) return note.textContent = "Is browser me notification nahi chalti. Chrome use karo.";
+  try {
+    if (await Notification.requestPermission() !== "granted")
+      return note.textContent = "Permission band hai. Phone Settings → Apps → RYNOX (ya Chrome) → Notifications on karo.";
+    await subscribe();
+    note.textContent = "Ho gaya! Ab app band ho tab bhi khabar aayegi 🔔";
+  } catch (e) { note.textContent = "Nahi ho paya: " + e.message; alert(note.textContent); }
+  paint();
+}
+q("notifyHome").onclick = q("notifyBtn").onclick = turnOn;
+
+// dost ko khabar do (8 second me ek hi baar)
+const last = {};
+window.notify = async to => {
+  if (!auth.currentUser || Date.now() - (last[to] || 0) < 8000) return;
+  last[to] = Date.now();
+  try {
+    await fetch(SERVER, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: await auth.currentUser.getIdToken(), to })
+    });
+  } catch {} // khabar na jaye to bhi message pahunch chuka hai
+};
+
+onAuthStateChanged(auth, async user => {
+  paint();
+  if (!supported) return;
+  if (user) {
+    if (Notification.permission === "granted") subscribe().catch(() => {});
+  } else {
+    // logout ke baad is phone par khabar mat bhejo
+    (await (await registration)?.pushManager.getSubscription())?.unsubscribe();
+  }
 });
 </script>
 </body>
