@@ -502,6 +502,7 @@ function watchPresence() {
   }));
   stops.push(onValue(at("friends/" + me.uid), snap => {
     friends = snap.val() || {};
+    for (const uid in watching) if (!friends[uid]) { watching[uid](); delete watching[uid]; delete presence[uid]; }
     for (const uid in friends) {
       if (watching[uid]) continue;
       const a = onValue(at("status/" + uid), s => { presence[uid] = s.exists(); drawFriends(); }, () => {});
@@ -1767,7 +1768,7 @@ function drawCouple() {
   card.replaceChildren();
   if (!me) return card.append(el("p", "💑 Couple profile ke liye Chat tab me login karo"));
 
-  if (!partner) {
+  if (!partner || !friends[partner]) {
     card.append(el("b", "💑 Apna partner chuno"));
     const list = Object.entries(friends).map(([uid, f]) => {
       const b = el("button", "❤️ " + f.name, "main");
@@ -2617,6 +2618,137 @@ onAuthStateChanged(auth, user => {
   partnerStop?.(); partnerStop = null; dayStop?.(); dayStop = null;
   me = user; partner = null;
   if (user) partnerStop = onValue(at("partner/" + user.uid), s => { partner = s.val(); });
+});
+</script>
+<script type="module">
+/* ---------- Block, dost hatao, account delete, back button ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, EmailAuthProvider, reauthenticateWithCredential, deleteUser }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, get, update, remove, onValue, onDisconnect }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const q = id => document.getElementById(id);
+const auth = getAuth(getApp()), db = getDatabase(getApp());
+const at = path => ref(db, path);
+const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+const uid = () => auth.currentUser.uid;
+const pair = other => [uid(), other].sort().join("/");
+const read = async path => (await get(at(path))).val();
+const failed = e => alert("Nahi ho paya: " + e.message);
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  body{-webkit-user-select:none;user-select:none;overscroll-behavior-y:contain}
+  input,textarea,#dmList,#myInfo{-webkit-user-select:text;user-select:text}
+  .danger{background:#be123c!important;box-shadow:none!important}
+  #friendMenu button{padding:8px 14px;border-radius:12px;border:1px solid #f43f5e;font-size:13px}
+</style>`);
+
+/* chat ke upar ⋮ menu */
+q("dmName").parentNode.insertAdjacentHTML("afterend", `<button id="friendMore" aria-label="More" style="font-size:22px;padding:0 6px">⋮</button>`);
+q("dmList").insertAdjacentHTML("beforebegin", `<div id="friendMenu" class="line hide" style="justify-content:center">
+  <button id="blockFriend">🚫 Block</button><button id="removeFriend">🗑️ Dost hatao</button>
+</div>`);
+q("friendMore").onclick = () => q("friendMenu").classList.toggle("hide");
+q("dmBack").addEventListener("click", () => q("friendMenu").classList.add("hide"));
+
+// dosti, chat aur couple data ek saath hatane ke raaste
+async function unfriendPaths(other) {
+  const paths = {
+    ["friends/" + uid() + "/" + other]: null, ["friends/" + other + "/" + uid()]: null,
+    ["dms/" + pair(other)]: null, ["couple/" + pair(other)]: null
+  };
+  if (await read("partner/" + uid()) === other) paths["partner/" + uid()] = null;
+  return paths;
+}
+
+async function cut(block) {
+  const path = window.dmPath?.();
+  if (!path) return;
+  const other = path.split("/").slice(1).find(x => x !== uid());
+  const name = (await read("friends/" + uid() + "/" + other))?.name || "Dost";
+  if (!confirm(name + (block ? " ko block karein?" : " ko friend list se hatayein?") + " Aap dono ki chat delete ho jayegi.")) return;
+  const paths = await unfriendPaths(other);
+  if (block) paths["blocked/" + uid() + "/" + other] = { name };
+  await update(at("/"), paths);
+  q("dmBack").click();
+}
+q("blockFriend").onclick = () => cut(true).catch(failed);
+q("removeFriend").onclick = () => cut(false).catch(failed);
+
+/* profile: blocked list aur account delete */
+q("profile").insertAdjacentHTML("beforeend", `<div id="safety" class="hide" style="margin-top:22px">
+  <h3>🚫 Blocked</h3><div id="blockedList"></div>
+  <button class="main danger" id="askDelete">🗑️ Account delete karo</button>
+  <div id="deleteBox" class="hide" style="margin-top:10px">
+    <p>Aapka account, chat, friends aur couple data hamesha ke liye hat jayega. Wapas nahi aayega.</p>
+    <input class="field" id="deletePass" type="password" placeholder="Apna password dalo">
+    <button class="main danger" id="doDelete">Haan, delete karo</button>
+    <p id="deleteMsg"></p>
+  </div>
+</div>`);
+q("askDelete").onclick = () => q("deleteBox").classList.toggle("hide");
+
+async function deleteAccount() {
+  const note = q("deleteMsg"), user = auth.currentUser, me = uid(), password = q("deletePass").value;
+  if (!password) return note.textContent = "Password dalo";
+  q("doDelete").disabled = true;
+  note.textContent = "Delete ho raha hai...";
+  try {
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+    const paths = {};
+    for (const other in await read("friends/" + me) || {}) Object.assign(paths, await unfriendPaths(other));
+    for (const box of ["requests", "invites"])
+      for (const from in await read(box + "/" + me) || {}) paths[box + "/" + me + "/" + from] = null;
+    for (const other in await read("blocked/" + me) || {}) paths["blocked/" + me + "/" + other] = null;
+    const id = (await read("users/" + me))?.id;
+    if (id) paths["ids/" + id] = null;
+    for (const key of ["users", "partner", "status", "lastSeen"]) paths[key + "/" + me] = null;
+    await onDisconnect(at("lastSeen/" + me)).cancel();
+    await update(at("/"), paths); // sab ek saath: fail hua to kuch nahi hatega
+    await deleteUser(user);
+    try { localStorage.removeItem("rynoxPin"); } catch {}
+    q("deletePass").value = "";
+    q("deleteBox").classList.add("hide");
+    note.textContent = "";
+    alert("Account delete ho gaya");
+  } catch (e) {
+    note.textContent = /password|credential/.test(e.code || "") ? "Password galat hai" : "Nahi ho paya: " + e.message;
+  }
+  q("doDelete").disabled = false;
+}
+q("doDelete").onclick = deleteAccount;
+
+let stop = null;
+onAuthStateChanged(auth, user => {
+  stop?.(); stop = null;
+  q("safety").classList.toggle("hide", !user);
+  q("friendMenu").classList.add("hide");
+  if (!user) return;
+  stop = onValue(at("blocked/" + user.uid), s => {
+    const rows = Object.entries(s.val() || {}).map(([other, b]) => {
+      const row = el("div", "", "item"), button = el("button", "Unblock", "main");
+      button.onclick = () => remove(at("blocked/" + user.uid + "/" + other)).catch(failed);
+      row.append(el("b", b.name), button);
+      return row;
+    });
+    q("blockedList").replaceChildren(...(rows.length ? rows : [el("p", "Kisi ko block nahi kiya")]));
+  }, () => q("blockedList").replaceChildren(el("p", "Firebase rules update karo")));
+});
+
+/* phone ka back button: app ke andar peeche jao */
+const arm = () => { if (!history.state?.rynox) history.pushState({ rynox: 1 }, ""); };
+document.addEventListener("click", arm, true);
+window.addEventListener("popstate", () => {
+  if (q("lock")) return history.back();
+  const screen = document.querySelector(".screen.on");
+  if (screen.id === "chat" && !q("dmBox").classList.contains("hide")) q("dmBack").click();
+  else if (screen.id === "home") return history.back();
+  else {
+    const back = screen.querySelector('[id$="back"]');
+    back ? back.click() : go("home");
+  }
+  arm();
 });
 </script>
 </body>
