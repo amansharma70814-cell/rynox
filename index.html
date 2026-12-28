@@ -551,8 +551,8 @@ function list(path, box, build) {
 async function start(user) {
   const id = user.uid.slice(0, 8).toUpperCase();
   let profile = (await get(at("users/" + user.uid))).val();
-  if (!profile) {
-    profile = { name: newName || user.email.split("@")[0].slice(0, 30), id };
+  if (!profile?.id) {
+    profile = { ...profile, name: profile?.name || newName || user.email.split("@")[0].slice(0, 30), id };
     await set(at("users/" + user.uid), profile);
   }
   if (!(await get(at("ids/" + id))).exists()) await set(at("ids/" + id), user.uid);
@@ -2723,6 +2723,7 @@ async function deleteAccount() {
     for (const key of ["users", "partner", "status", "lastSeen", "pushSubs"]) paths[key + "/" + me] = null;
     await onDisconnect(at("lastSeen/" + me)).cancel();
     window.deleting = true;
+    await remove(at("circle/" + me)).catch(() => {});
     await update(at("posts/" + me), { ...Object.fromEntries(Object.keys(await read("posts/" + me).catch(() => null) || {}).map(k => [k, null])) }).catch(() => {});
     await update(at("/"), paths); // sab ek saath: fail hua to kuch nahi hatega
     await deleteUser(user);
@@ -3051,7 +3052,10 @@ function person(uid) {
     listens[uid] = onValue(at("users/" + uid), s => {
       people[uid] = s.val() || {};
       document.querySelectorAll(`.av[data-uid="${uid}"]`).forEach(paint);
-      if (auth.currentUser?.uid === uid) drawProfile();
+      if (auth.currentUser?.uid === uid) {
+        drawProfile();
+        for (const [key, n] of Object.entries(want)) share(uid, key, n);
+      }
       header();
     }, () => {});
   }
@@ -3232,26 +3236,45 @@ function friendsPage() {
     const info = el("small", "", person(uid).bio || (live ? "online" : "profile dekho"));
     b.type = "button"; text.append(el("b", "", name), info);
     b.append(avatar(uid, name), text);
-    b.onclick = () => friendPage(uid, name, live);
+    b.onclick = () => friendPage(uid, name);
     view.box.append(b);
   }
 }
 
-function friendPage(uid, name, live) {
+const rowOf = uid => q("friendList").querySelector(`.item[data-uid="${uid}"]`);
+const closeAll = () => document.querySelectorAll(".over").forEach(o => o.querySelector(".oback").click());
+
+function friendPage(uid, name) {
+  const mine = auth.currentUser.uid;
+  if (uid === mine) { closeAll(); return go("profile"); }
+  const row = rowOf(uid);
   let off = [];
   const view = page(name, () => off.forEach(f => f()));
   const top = el("div", "ig"), av = avatar(uid, name), who = el("div", "who"), acts = el("div", "acts"), posts = el("div", "posts");
-  if (live) av.classList.add("live");
+  if (row?.classList.contains("live")) av.classList.add("live");
   av.onclick = () => { const src = people[uid]?.photo; if (safePic(src)) openPhoto("", src, false); };
   const count = label => { const d = el("div", "", label), b = el("b", "", "–"); d.prepend(b); top.append(d); return b; };
   top.append(av);
   const nPosts = count("Photos"), nFriends = count("Friends"), nWins = count("Wins");
+  const friendsBtn = nFriends.parentNode;
+  friendsBtn.classList.add("tap"); friendsBtn.setAttribute("role", "button");
+  friendsBtn.onclick = () => circlePage(uid, name);
 
-  const message = el("button", "main", "💬 Message"), games = el("button", "", "🎮 Game khelo");
-  const leave = () => document.querySelectorAll(".over").forEach(o => o.querySelector(".oback").click());
-  message.onclick = () => { leave(); go("chat"); q("friendList").querySelector(`.item[data-uid="${uid}"] button`)?.click(); };
-  games.onclick = () => { leave(); go("games"); };
-  acts.append(message, games);
+  if (row) {
+    const message = el("button", "main", "💬 Message"), games = el("button", "", "🎮 Game khelo");
+    message.onclick = () => { closeAll(); go("chat"); rowOf(uid)?.querySelector("button")?.click(); };
+    games.onclick = () => { closeAll(); go("games"); };
+    acts.append(message, games);
+  } else {
+    const add = el("button", "main", "➕ Friend request bhejo");
+    add.onclick = () => {
+      add.disabled = true;
+      set(at("requests/" + uid + "/" + mine), { name: people[mine]?.name || "Dost" })
+        .then(() => add.textContent = "Request bhej di ✅")
+        .catch(() => { add.textContent = "Request nahi ja saki"; });
+    };
+    acts.append(add);
+  }
   view.box.append(top, who, acts, posts);
 
   off.push(onValue(at("users/" + uid), s => {
@@ -3260,11 +3283,34 @@ function friendPage(uid, name, live) {
     nWins.textContent = p.wins ?? 0;
     who.replaceChildren(el("b", "", p.name || name), el("p", "", p.bio || "Bio abhi nahi likha"), el("small", "", p.id ? "ID: " + p.id : ""));
   }, () => {}));
+  const locked = () => posts.replaceChildren(el("p", "", "🔒 Photos sirf unke dost dekh sakte hain"));
+  if (!row) return locked();
   off.push(onValue(at("posts/" + uid), s => {
     const list = postList(s);
     nPosts.textContent = list.length;
     grid(posts, list, false, "Abhi koi photo nahi 📷");
-  }, () => posts.replaceChildren(el("p", "", "Photos abhi nahi dikh sakti"))));
+  }, locked));
+}
+
+/* dost ke dost */
+function circlePage(uid, name) {
+  let off = () => {};
+  const view = page(name + " ke friends", () => off()), list = el("div");
+  view.box.append(list);
+  const note = text => list.replaceChildren(el("p", "", text));
+  if (!rowOf(uid)) return note("🔒 Ye list sirf unke dost dekh sakte hain");
+  off = onValue(at("circle/" + uid), s => {
+    const all = Object.entries(s.val() || {});
+    if (!all.length) return note("List abhi nahi aayi. Unhe ek baar naya app kholna hoga.");
+    list.replaceChildren(...all.map(([fid, value]) => {
+      const self = fid === auth.currentUser.uid, label = String(value);
+      const b = el("button", "frow"), text = el("span");
+      text.append(el("b", "", self ? label + " (aap)" : label), el("small", "", person(fid).bio || "profile dekho"));
+      b.type = "button"; b.append(avatar(fid, label), text);
+      b.onclick = () => friendPage(fid, label);
+      return b;
+    }));
+  }, () => note("List nahi dikh sakti. Firebase me naye rules publish kiye kya?"));
 }
 
 /* apni photos */
@@ -3309,10 +3355,20 @@ function watchMyPosts(uid) {
 }
 
 const shared = {}; // wahi number baar baar mat likho
+const want = {};
 function share(uid, key, n) {
-  if (window.deleting || shared[uid + key] === n) return;
+  want[key] = n;
+  if (window.deleting || !people[uid]?.id || shared[uid + key] === n) return;
   shared[uid + key] = n;
   set(at("users/" + uid + "/" + key), n).catch(() => {});
+}
+
+function shareCircle(uid, friends) { // meri friend list, sirf mere dost padh sakte hain
+  const list = Object.fromEntries(Object.entries(friends).map(([f, v]) => [f, String(v.name || "Dost").slice(0, 40)]));
+  const now = JSON.stringify(list);
+  if (window.deleting || shared[uid + "circle"] === now) return;
+  shared[uid + "circle"] = now;
+  set(at("circle/" + uid), list).catch(() => {});
 }
 
 onAuthStateChanged(auth, user => {
@@ -3327,6 +3383,7 @@ onAuthStateChanged(auth, user => {
   offs.push(onValue(at("friends/" + user.uid), s => {
     stats.friends = Object.keys(s.val() || {}).length; drawProfile();
     share(user.uid, "friendCount", stats.friends);
+    shareCircle(user.uid, s.val() || {});
   }, () => {}));
   watchMyPosts(user.uid);
   offs.push(onValue(at("partner/" + user.uid), s => {
