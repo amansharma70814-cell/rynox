@@ -445,7 +445,7 @@ const pending = { invites: false, requests: false };
 let replyTo = "", lastSeen = {};
 let picked = null, editing = null;
 let friends = {}, presence = {}, watching = {}, myConn = null;
-const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch", race: "Car Racing", draw: "Drawing", rps: "Rock Paper Scissors", tot: "This or That", four: "Four in a Row", hang: "Hangman", word: "Word Guess", ludo: "Ludo" };
+const GAMES = { ttt: "Tic Tac Toe", chess: "Chess", watch: "Watch", race: "Car Racing", draw: "Drawing", rps: "Rock Paper Scissors", tot: "This or That", four: "Four in a Row", hang: "Hangman", word: "Word Guess", ludo: "Ludo", guess: "Draw and Guess" };
 const dot = uid => presence[uid] ? "🟢" : "⚪";
 
 function when(ms) {
@@ -586,6 +586,8 @@ async function accept(uid, kind, code) {
     window.openParty(kind); window.joinParty(code);
   } else if (kind === "rps" || kind === "tot") {
     window.openMini(kind); window.joinMini(code);
+  } else if (kind === "guess") {
+    window.openGuess(); window.joinGuess(code);
   } else if (kind === "draw") {
     window.openDraw(); window.joinDraw(code);
   } else if (kind === "race") {
@@ -727,11 +729,11 @@ async function invite(kind, to) {
   const create = { ttt: window.createRoom, chess: window.createChess, watch: window.createWatch, race: window.createRace, draw: window.createDraw,
     rps: () => window.createMini("rps"), tot: () => window.createMini("tot"),
     four: () => window.createParty("four"), hang: () => window.createParty("hang"), word: () => window.createParty("word"),
-    ludo: () => window.createParty("ludo") }[kind];
+    ludo: () => window.createParty("ludo"), guess: () => window.createGuess() }[kind];
   window.rival = to;
   const code = await create();
   if (code) set(at("invites/" + to + "/" + me.uid), { code, game: kind, name: me.name })
-    .then(() => window.notify?.(to))
+    .then(() => window.notify?.(to, "invite"))
     .catch(e => alert("Invite nahi gaya: " + e.message));
 }
 </script>
@@ -1148,13 +1150,20 @@ q("wleave").onclick = () => {
 // RYNOX Car Racing: computer, 2 player aur online
 const q = id => document.getElementById(id);
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
-const GOAL = 3000, SPEED = 180, GAP = 170, ROWS = Math.floor(GOAL / GAP);
+const GOAL = 6000, SPEED = 270, GAP = 230, ROWS = Math.floor(GOAL / GAP), H = 560, TOP = 170;
 
 document.head.insertAdjacentHTML("beforeend", `<style>
-  #rcanvas{display:block;width:100%;max-width:340px;aspect-ratio:340/420;max-height:52vh;object-fit:contain;margin:6px auto;border-radius:14px}
-  .pads{display:flex;gap:12px;justify-content:center}
-  .pad{display:flex;gap:6px;flex:1;max-width:170px}
-  .pad button{flex:1;padding:14px 0;font-size:22px;border-radius:14px;background:#7c3aed;touch-action:manipulation;user-select:none}
+  #rcanvas{display:block;width:100%;max-width:min(400px,38vh);aspect-ratio:340/560;margin:4px auto;border-radius:18px;border:1px solid #3ff5ff55;box-shadow:0 0 30px #a855f755;touch-action:none}
+  #race.center{padding-bottom:6px}
+  .pads{display:flex;gap:10px;justify-content:center}
+  .pad{display:flex;gap:10px;align-items:center;justify-content:center;flex:1}
+  .pad button{width:74px;height:60px;border:2px solid #3ff5ff66;border-radius:22px;font-size:26px;background:linear-gradient(160deg,#4c1d95,#111735);box-shadow:0 6px 0 #0008,0 0 16px #a855f755;touch-action:none;user-select:none}
+  .pad button:active{transform:translateY(4px) scale(.95);box-shadow:0 2px 0 #0008,0 0 22px #3ff5ff}
+  .pad button.boost{background:#27272a;border-color:#71717a;width:64px}
+  .pad button.boost.ready{background:linear-gradient(160deg,#f59e0b,#dc2626);border-color:#fde047;animation:ready .5s ease-in-out infinite alternate}
+  @keyframes ready{to{box-shadow:0 0 24px #f97316}}
+  #rpad2:not(.hide)~*{}
+  .pads.two .pad button{width:46px;height:52px;font-size:20px}
   #rmsgs{height:7vh;overflow-y:auto;font-size:14px}
   #rlobby{flex-wrap:wrap}
 </style>`);
@@ -1171,10 +1180,10 @@ q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="race
     <div class="pick" data-kind="race"></div>
   </div>
   <p style="margin:6px 0 0"><b id="rstatus"></b></p>
-  <canvas id="rcanvas" width="340" height="420"></canvas>
-  <div class="pads">
-    <div class="pad"><button data-car="0" data-dir="-1">◀</button><button data-car="0" data-dir="1">▶</button></div>
-    <div class="pad hide" id="rpad2"><button data-car="1" data-dir="-1">◀</button><button data-car="1" data-dir="1">▶</button></div>
+  <canvas id="rcanvas" width="340" height="560"></canvas>
+  <div class="pads" id="rpads">
+    <div class="pad"><button data-car="0" data-dir="-1" aria-label="baayein">◀</button><button class="boost" data-boost="0" aria-label="nitro">🔥</button><button data-car="0" data-dir="1" aria-label="daayein">▶</button></div>
+    <div class="pad hide" id="rpad2"><button data-car="1" data-dir="-1" aria-label="baayein">◀</button><button class="boost" data-boost="1" aria-label="nitro">🔥</button><button data-car="1" data-dir="1" aria-label="daayein">▶</button></div>
   </div>
   <button class="main" id="rstart" style="margin-top:8px">🏁 Race shuru</button>
   <div class="chatbox hide" id="rchat" style="margin-top:8px">
@@ -1186,21 +1195,53 @@ q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="race
   </div>
 </section>`);
 
-const ctx = q("rcanvas").getContext("2d");
-let mode = "cpu", net = null, cars, rocks, startAt = 0, running = false, frame, last = 0;
+const canvas = q("rcanvas"), ctx = canvas.getContext("2d");
+const ratio = Math.min(2, window.devicePixelRatio || 1);
+canvas.width = 340 * ratio; canvas.height = H * ratio; ctx.scale(ratio, ratio);
+let mode = "cpu", net = null, cars, rocks, coins = [], startAt = 0, running = false, frame, last = 0;
 const say = text => q("rstatus").textContent = text;
 const serverNow = () => Date.now() + (net?.offset || 0);
 
-// Ek hi seed se dono phones par same rukawatein banti hain
+// Ek hi seed se dono phones par same rukawatein aur sikke bante hain
 function makeRocks(seed) {
   let x = seed;
+  const next = () => x = (x * 48271) % 2147483647;
+  coins = [];
   return Array.from({ length: ROWS - 1 }, (_, i) => {
-    x = (x * 48271) % 2147483647;
-    return { at: (i + 2) * GAP, lane: x % 3 };
+    const at = (i + 2) * GAP, lane = next() % 3, coinLane = (lane + 1 + next() % 2) % 3;
+    for (let k = 0; k < 3; k++) coins.push({ at: at - 40 + k * 55, lane: coinLane });
+    return { at, lane, kind: next() % 3 };
   });
 }
-const newCar = () => ({ lane: 1, dist: 0, slow: 0, done: 0, hit: new Set() });
+const newCar = () => ({ lane: 1, dist: 0, slow: 0, done: 0, hit: new Set(), got: new Set(), nitro: 0, boost: 0, speed: 0 });
 const names = () => mode === "two" ? ["Player 1", "Player 2"] : mode === "cpu" ? ["Aap", "Computer"] : ["Aap", "Dost"];
+
+// sound: engine ki awaaz
+let audio = null, engine = null, muted = false;
+function engineSound(speed) {
+  if (muted) speed = 0;
+  if (!engine && speed) {
+    try {
+      audio ||= new AudioContext();
+      const osc = audio.createOscillator(), gain = audio.createGain(), filter = audio.createBiquadFilter();
+      osc.type = "sawtooth"; filter.type = "lowpass"; filter.frequency.value = 500; gain.gain.value = .05;
+      osc.connect(filter).connect(gain).connect(audio.destination); osc.start();
+      audio.resume();
+      engine = { osc, gain };
+    } catch {}
+  }
+  if (!engine) return;
+  if (!speed) { engine.osc.stop(); engine = null; return; }
+  engine.osc.frequency.setTargetAtTime(45 + speed * .28, audio.currentTime, .08);
+}
+
+let sparks = [], shake = 0;
+function crash(x, color) {
+  shake = .45;
+  navigator.vibrate?.(150);
+  window.sfx?.("crash");
+  for (let i = 0; i < 26; i++) sparks.push({ x, y: 500, vx: (Math.random() - .5) * 320, vy: -Math.random() * 260, life: .7, c: i % 2 ? color : "#fde047" });
+}
 
 // 3D jaisa nazara: door ki cheezein chhoti, paas ki badi
 function box(x, y, w, h, r, color) {
@@ -1216,168 +1257,285 @@ function quad(color, ...p) {
   for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
   ctx.fill();
 }
+const fade = (y0, y1, ...colors) => {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c));
+  return g;
+};
 
 // Peeche se dikhne wali sports car; (x, y) = pahiyon ke neeche ka beech
-function drawCar(x, y, s, color, dark, braking) {
+function drawCar(x, y, s, color, dark, braking, tilt = 0, fire = false) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
-  ctx.fillStyle = "#0008";
-  ctx.beginPath(); ctx.ellipse(0, 0, 44, 9, 0, 0, 7); ctx.fill();
-  box(-41, -22, 17, 23, 5, "#05040a");
-  box(24, -22, 17, 23, 5, "#05040a");
-  quad(dark, -25, -38, -17, -58, 17, -58, 25, -38);
-  quad("#9be8ff", -20, -39, -14, -53, 14, -53, 20, -39);
-  const paint = ctx.createLinearGradient(0, -42, 0, -8);
-  paint.addColorStop(0, color);
-  paint.addColorStop(1, dark);
-  box(-37, -41, 74, 33, 10, paint);
-  box(-39, -44, 78, 6, 3, dark);
-  ctx.shadowColor = "#ff2d55";
-  ctx.shadowBlur = braking ? 22 : 10;
-  box(-32, -31, 20, 7, 3, "#ff2d55");
-  box(12, -31, 20, 7, 3, "#ff2d55");
+  ctx.fillStyle = "#000a";
+  ctx.beginPath(); ctx.ellipse(0, 2, 54, 11, 0, 0, 7); ctx.fill();
+  const under = ctx.createRadialGradient(0, -4, 4, 0, -4, 70);
+  under.addColorStop(0, color + "99"); under.addColorStop(1, color + "00");
+  ctx.fillStyle = under; ctx.fillRect(-70, -40, 140, 60);
+  ctx.rotate(tilt);
+  for (const side of [-1, 1]) {
+    box(side * 36 - 11, -30, 22, 31, 7, "#05040a");
+    box(side * 36 - 7, -26, 4, 22, 2, "#2a2a35");
+  }
+  quad(fade(-84, -52, dark, color), -34, -52, -22, -80, 22, -80, 34, -52);
+  quad(fade(-76, -54, "#e0f7ff", "#1e3a5f"), -27, -54, -19, -74, 19, -74, 27, -54);
+  quad("#ffffff55", -20, -56, -10, -73, -3, -73, -13, -56);
+  box(-48, -56, 96, 44, [20, 20, 9, 9], fade(-56, -12, "#ffffff", color, color, dark));
+  quad(dark, -46, -58, -52, -66, 52, -66, 46, -58); // spoiler
+  box(-52, -68, 104, 5, 2, color);
+  box(-8, -56, 5, 30, 0, "#ffffffcc"); box(3, -56, 5, 30, 0, "#ffffffcc");
+  ctx.shadowColor = "#ff1744";
+  ctx.shadowBlur = braking ? 30 : 16;
+  box(-43, -40, 29, 8, 4, braking ? "#ff6b81" : "#ff1744");
+  box(14, -40, 29, 8, 4, braking ? "#ff6b81" : "#ff1744");
   ctx.shadowBlur = 0;
-  box(-12, -19, 24, 8, 2, "#f5f3ff");
+  box(-15, -27, 30, 11, 2, "#f8fafc");
+  ctx.fillStyle = "#111"; ctx.font = "bold 8px sans-serif"; ctx.textAlign = "center"; ctx.fillText("RYNOX", 0, -18.500);
+  box(-46, -15, 92, 8, 3, "#0b0b12");
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = "#777"; ctx.beginPath(); ctx.arc(side * 25, -11, 5, 0, 7); ctx.fill();
+    if (fire) {
+      const len = 24 + Math.random() * 22;
+      ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 20;
+      quad("#f97316", side * 25 - 7, -10, side * 25 + 7, -10, side * 25, -10 + len);
+      quad("#67e8f9", side * 25 - 3, -10, side * 25 + 3, -10, side * 25, -10 + len * .55);
+      ctx.shadowBlur = 0;
+    }
+  }
   ctx.restore();
 }
 
-function drawBarrier(x, y, s) {
+function drawBarrier(x, y, s, type) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
-  box(-30, -10, 7, 12, 2, "#c7c3d9");
-  box(23, -10, 7, 12, 2, "#c7c3d9");
-  box(-36, -34, 72, 25, 5, "#ff9f1c");
-  for (let i = -30; i < 24; i += 22) quad("#fff", i, -9, i + 12, -34, i + 22, -34, i + 10, -9);
-  ctx.shadowColor = "#ffd60a";
-  ctx.shadowBlur = 14;
-  box(-28, -42, 8, 8, 4, "#ffd60a");
-  box(20, -42, 8, 8, 4, "#ffd60a");
+  ctx.fillStyle = "#0008"; ctx.beginPath(); ctx.ellipse(0, 1, 44, 8, 0, 0, 7); ctx.fill();
+  if (type === 1) { // cone ki jodi
+    for (const dx of [-20, 20]) {
+      box(dx - 17, -8, 34, 8, 3, "#c2410c");
+      quad("#f97316", dx - 12, -7, dx - 3, -52, dx + 3, -52, dx + 12, -7);
+      quad("#fff", dx - 8.5, -23, dx - 6.5, -33, dx + 6.5, -33, dx + 8.5, -23);
+    }
+  } else if (type === 2) { // tel ke drum
+    for (const [dx, c] of [[-19, "#dc2626"], [19, "#2563eb"]]) {
+      box(dx - 17, -50, 34, 50, 7, c);
+      box(dx - 17, -38, 34, 5, 0, "#0005"); box(dx - 17, -18, 34, 5, 0, "#0005");
+      box(dx - 12, -48, 5, 46, 2, "#ffffff55");
+    }
+  } else {
+    box(-34, -12, 7, 13, 2, "#c7c3d9");
+    box(27, -12, 7, 13, 2, "#c7c3d9");
+    box(-44, -44, 88, 33, 6, "#ffb703");
+    for (let i = -40; i < 30; i += 25) quad("#1f2937", i, -11, i + 12, -44, i + 24, -44, i + 12, -11);
+    ctx.shadowColor = "#ff1744"; ctx.shadowBlur = 18;
+    const blink = Math.floor(Date.now() / 250) % 2;
+    box(-34, -55, 11, 11, 6, blink ? "#ff1744" : "#7f1d1d");
+    box(23, -55, 11, 11, 6, blink ? "#7f1d1d" : "#ff1744");
+  }
   ctx.restore();
+}
+
+function drawCoin(x, y, s) {
+  const turn = Math.abs(Math.sin(Date.now() / 160));
+  ctx.shadowColor = "#fde047"; ctx.shadowBlur = 14;
+  ctx.fillStyle = "#facc15";
+  ctx.beginPath(); ctx.ellipse(x, y - 24 * s, 15 * s * (.25 + turn * .75), 15 * s, 0, 0, 7); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#fff7ae";
+  ctx.beginPath(); ctx.ellipse(x, y - 24 * s, 7 * s * (.25 + turn * .75), 7 * s, 0, 0, 7); ctx.fill();
 }
 
 // Ek sadak: me = jiska nazara hai, rival = saamne/saath wali car (ho to)
 function view(x0, w, me, color, dark, rival) {
-  const H = 420, horizon = 120, baseY = 392, cx = x0 + w / 2;
-  const half = w * 0.46, lane = half * 2 / 3;
-  const scale = z => 170 / (170 + z);
+  const horizon = TOP, baseY = 520, cx = x0 + w / 2;
+  const half = w * 0.485, lane = half * 2 / 3;
+  const scale = z => 190 / (190 + z);
   const py = s => horizon + (baseY - horizon) * s;
   const px = (l, s) => cx + (l - 1) * lane * s;
+  const travel = me.dist * 2.2; // tez lagne ke liye
 
   ctx.save();
   ctx.beginPath(); ctx.rect(x0, 0, w, H); ctx.clip();
 
-  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-  sky.addColorStop(0, "#0b0624");
-  sky.addColorStop(0.6, "#3b1470");
-  sky.addColorStop(1, "#ff5f8f");
-  ctx.fillStyle = sky; ctx.fillRect(x0, 0, w, horizon);
-  const sun = ctx.createLinearGradient(0, 60, 0, horizon);
-  sun.addColorStop(0, "#ffe66d");
-  sun.addColorStop(1, "#ff4d8d");
-  ctx.fillStyle = sun;
-  ctx.beginPath(); ctx.arc(cx, horizon, Math.min(55, w * 0.22), Math.PI, 0); ctx.fill();
-  for (let i = 0, x = x0; x < x0 + w; i++, x += 22) {
-    const tall = 10 + (i * 37) % 34;
-    if (Math.abs(x + 9 - cx) > 50) box(x, horizon - tall, 18, tall, 2, "#160b33");
+  ctx.fillStyle = fade(0, horizon, "#030314", "#1e1056", "#7e22ce", "#fb7185");
+  ctx.fillRect(x0 - 10, 0, w + 20, horizon + 2);
+  for (let i = 0; i < 45; i++) {
+    ctx.globalAlpha = .35 + .65 * Math.abs(Math.sin(Date.now() / 500 + i));
+    box(x0 + (i * 97) % w, 40 + (i * 53) % 90, 1.6, 1.6, 1, "#fff");
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowColor = "#fef3c7"; ctx.shadowBlur = 30;
+  ctx.fillStyle = "#fef3c7"; ctx.beginPath(); ctx.arc(x0 + w * .78, 74, 17, 0, 7); ctx.fill();
+  ctx.shadowBlur = 0;
+  for (let i = 0, x = x0; x < x0 + w; i++, x += 24) {
+    const tall = 18 + (i * 37) % 56;
+    box(x, horizon - tall, 21, tall + 2, 2, i % 2 ? "#12092e" : "#1c0f42");
+    for (let y = horizon - tall + 5; y < horizon - 6; y += 9)
+      for (let k = 0; k < 3; k++) if ((i * 7 + y + k * 13) % 5 < 2) box(x + 3 + k * 6, y, 3, 4, 0, (i + k) % 3 ? "#fde68a" : "#67e8f9");
   }
 
-  ctx.fillStyle = "#12082b"; ctx.fillRect(x0, horizon, w, H - horizon);
-  const far = scale(1400), near = 1.25;
-  quad("#26233a", px(1, far) - half * far, py(far), px(1, far) + half * far, py(far),
+  ctx.fillStyle = fade(horizon, H, "#2a0f4f", "#08051a");
+  ctx.fillRect(x0 - 10, horizon, w + 20, H - horizon);
+  const far = scale(2200), near = 1.2;
+  quad(fade(horizon, H, "#3b2f66", "#1a1830", "#0e0d1c"), px(1, far) - half * far, py(far), px(1, far) + half * far, py(far),
     cx + half * near, py(near), cx - half * near, py(near));
 
-  // chalti hui pattiyan aur kinare
-  const step = 80, shift = me.dist % step;
-  for (let z = 1040 - shift; z > -step; z -= step) {
+  // chalti hui pattiyan, kinare aur khambe
+  const step = 150, shift = travel % step, odd = Math.floor(travel / step) % 2;
+  for (let n = 12, z = 12 * step - shift; z > -step * 2; z -= step, n--) {
     const a = scale(Math.max(z, -30)), b = scale(Math.max(z + step / 2, -30));
     for (const side of [-1, 1]) {
       const ea = cx + side * half * a, eb = cx + side * half * b;
-      quad("#22d3ee", ea, py(a), eb, py(b), eb + side * 7 * b, py(b), ea + side * 7 * a, py(a));
+      quad((n + odd) % 2 ? "#f43f5e" : "#f8fafc", ea, py(a), eb, py(b), eb + side * 10 * b, py(b), ea + side * 10 * a, py(a));
       const d = side * lane / 2;
-      quad("#ffffffb0", cx + d * a - 2.5 * a, py(a), cx + d * b - 2.5 * b, py(b),
-        cx + d * b + 2.5 * b, py(b), cx + d * a + 2.5 * a, py(a));
-      // sadak kinare neon khambe
-      const pole = cx + side * (half + 30) * a;
-      box(pole - 2 * a, py(a) - 70 * a, 4 * a, 70 * a, 1, "#5b4b8a");
-      box(pole - 6 * a, py(a) - 76 * a, 12 * a, 9 * a, 3 * a, side < 0 ? "#f472b6" : "#c084fc");
+      quad("#e0f2fe", cx + d * a - 3.5 * a, py(a), cx + d * b - 3.5 * b, py(b),
+        cx + d * b + 3.5 * b, py(b), cx + d * a + 3.5 * a, py(a));
+      if (z > -20) {
+        const pole = cx + side * (half + 26) * a, c = side < 0 ? "#f472b6" : "#22d3ee";
+        box(pole - 3 * a, py(a) - 150 * a, 6 * a, 150 * a, 1, "#6d5bb0");
+        ctx.shadowColor = c; ctx.shadowBlur = 18 * a;
+        box(pole - (side < 0 ? 0 : 30) * a, py(a) - 156 * a, 30 * a, 9 * a, 4 * a, c);
+        ctx.shadowBlur = 0;
+      }
     }
   }
+  // headlight ki roshni
+  quad(fade(baseY - 230, baseY, "#a5f3fc00", "#a5f3fc2e"), px(me.x, .3) - 26, baseY - 230, px(me.x, .3) + 26, baseY - 230, px(me.x, 1) + 40, baseY - 40, px(me.x, 1) - 40, baseY - 40);
 
-  const carScale = Math.min(1, lane / 88);
-  const things = rocks.map(r => ({ z: r.at - me.dist, lane: r.lane }));
+  const carScale = Math.min(1, lane / 108);
+  const things = rocks.map(r => ({ z: r.at - me.dist, lane: r.lane, kind: r.kind }));
+  for (const c of coins) if (!me.got.has(c.at)) things.push({ z: c.at - me.dist, lane: c.lane, coin: true });
   const finish = GOAL - me.dist;
   if (finish < 1100 && finish > -20) things.push({ z: finish, finish: true });
-  if (rival) things.push({ z: rival.dist - me.dist, lane: rival.lane, rival: true });
+  if (rival) things.push({ z: rival.dist - me.dist, lane: rival.x ?? rival.lane, rival });
   things.sort((a, b) => b.z - a.z);
 
   const mine = () => {
-    if (me.slow > 0) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(me.slow * 18));
-    drawCar(px(me.x, 1), baseY, carScale, color, dark, me.slow > 0);
+    if (me.slow > 0) ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(me.slow * 18));
+    const bounce = running && !me.done ? Math.sin(Date.now() / 40) * 1.200 : 0;
+    drawCar(px(me.x, 1), baseY + bounce, carScale, color, dark, me.slow > 0, (me.lane - me.x) * .16, me.boost > 0);
     ctx.globalAlpha = 1;
   };
   let drawn = false;
   for (const t of things) {
     if (!drawn && t.z < 0) { mine(); drawn = true; }
-    if (t.z > 1100 || t.z < -45) continue;
-    const s = scale(t.z), y = py(s);
+    const z = t.z * 2.2; // door se tezi se paas aati hain
+    if (z > 2200 || z < -50) continue;
+    const s = scale(z), y = py(s);
     if (t.finish) {
       const size = half * 2 * s / 10;
-      for (let i = 0; i < 20; i++)
-        box(cx - half * s + (i % 10) * size, y - (i < 10 ? size * 2 : size), size, size, 0, (i + (i < 10 ? 0 : 1)) % 2 ? "#fff" : "#111");
+      for (let i = 0; i < 30; i++)
+        box(cx - half * s + (i % 10) * size, y - (Math.floor(i / 10) + 1) * size, size, size, 0, (i + Math.floor(i / 10)) % 2 ? "#fff" : "#111");
     } else if (t.rival) {
-      ctx.globalAlpha = 0.75;
-      drawCar(px(t.lane, s), y, s * carScale, "#22d3ee", "#0e7490", false);
+      ctx.globalAlpha = 0.85;
+      drawCar(px(t.lane, s), y, s * carScale, "#22d3ee", "#0e7490", false, 0, t.rival.boost > 0);
       ctx.globalAlpha = 1;
-    } else drawBarrier(px(t.lane, s), y, s * carScale);
+    } else if (t.coin) drawCoin(px(t.lane, s), y, s * carScale);
+    else drawBarrier(px(t.lane, s), y, s * carScale, t.kind);
   }
   if (!drawn) mine();
+
+  // tez raftaar ki lakeerein
+  if (running && me.speed > 0) {
+    ctx.strokeStyle = me.boost > 0 ? "#a5f3fccc" : "#ffffff40";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < (me.boost > 0 ? 22 : 8); i++) {
+      const y = TOP + ((Date.now() * (me.boost > 0 ? 1.4 : .7) + i * 131) % (H - TOP)), x = i % 2 ? x0 + 4 + (i * 17) % 34 : x0 + w - 4 - (i * 23) % 34;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (x - cx) * .08, y + 30); ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 
-function draw() {
+function draw(dt = 0) {
   const [a, b] = cars;
   for (const car of cars) {
     car.x ??= car.lane;
-    car.x += (car.lane - car.x) * 0.3; // lane badalna smooth
+    car.x += (car.lane - car.x) * 0.25; // lane badalna smooth
   }
-  ctx.clearRect(0, 0, 340, 420);
+  ctx.save();
+  ctx.clearRect(0, 0, 340, H);
+  if (shake > 0) { shake = Math.max(0, shake - dt); ctx.translate((Math.random() - .5) * shake * 26, (Math.random() - .5) * shake * 18); }
   if (mode === "two") {
-    view(0, 168, a, "#d8b4fe", "#6d28d9");
-    view(172, 168, b, "#67e8f9", "#0e7490");
-  } else view(0, 340, a, "#d8b4fe", "#6d28d9", b);
+    view(0, 168, a, "#c084fc", "#4c1d95");
+    view(172, 168, b, "#22d3ee", "#155e75");
+  } else view(0, 340, a, "#c084fc", "#4c1d95", b);
 
-  // upar progress bar
+  sparks = sparks.filter(p => (p.life -= dt) > 0);
+  for (const p of sparks) {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt;
+    box(p.x, p.y, 5, 5, 2, p.c);
+  }
+  ctx.restore();
+
+  // upar: race ki doori
   const who = names();
   cars.forEach((car, i) => {
-    const done = Math.min(1, car.dist / GOAL), y = 8 + i * 20;
-    box(8, y, 324, 16, 8, "#0009");
-    box(8, y, Math.max(16, 324 * done), 16, 8, i ? "#0891b2" : "#9333ea");
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 11px sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("🏎️ " + who[i] + "  " + Math.floor(done * 100) + "%", 16, y + 12);
+    const done = Math.min(1, car.dist / GOAL), y = 8 + i * 15;
+    box(8, y, 324, 11, 6, "#000a");
+    box(8, y, Math.max(11, 324 * done), 11, 6, i ? "#06b6d4" : "#a855f7");
+    ctx.font = "12px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("🏎️", 8 + Math.max(8, 316 * done), y + 10);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText(who[i] + " " + Math.floor(done * 100) + "%", 14, y + 8.500);
   });
+  // neeche: speed aur nitro
+  for (const i of mode === "two" ? [0, 1] : [0]) {
+    const car = cars[i], x = mode === "two" ? i * 172 + 8 : 12, width = mode === "two" ? 152 : 316;
+    ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.font = "italic bold 20px sans-serif";
+    ctx.fillText(Math.round(car.speed * .55), x, 540);
+    ctx.font = "9px sans-serif"; ctx.fillText("km/h", x + 36, 540);
+    box(x, 546, width, 8, 4, "#000a");
+    if (car.nitro > 0) box(x, 546, width * car.nitro, 8, 4, car.nitro >= 1 ? "#f97316" : "#facc15");
+    q("rpads").querySelector(`[data-boost="${i}"]`).classList.toggle("ready", car.nitro >= 1);
+  }
+  // shuru ki ginti
+  const left = startAt - serverNow();
+  if (running && left > -600) {
+    const text = left > 0 ? String(Math.ceil(left / 1000)) : "GO!", pop = left > 0 ? 1 + ((left / 1000) % 1) * .6 : 1.4;
+    ctx.save(); ctx.translate(170, 290); ctx.scale(pop, pop);
+    ctx.font = "900 72px sans-serif"; ctx.textAlign = "center"; ctx.shadowColor = "#a855f7"; ctx.shadowBlur = 30; ctx.fillStyle = "#fff";
+    ctx.fillText(text, 0, 24); ctx.restore();
+  }
 }
 
-function drive(car, dt, t) {
-  if (car.done) return;
+function drive(car, dt, t, mineCar, color) {
+  if (car.done) { car.speed = 0; return; }
   car.slow = Math.max(0, car.slow - dt);
-  car.dist += SPEED * (car.slow > 0 ? 0.35 : 1) * dt;
+  car.boost = Math.max(0, car.boost - dt);
+  const target = SPEED * (car.slow > 0 ? 0.35 : car.boost > 0 ? 1.6 : 1);
+  car.speed += (target - car.speed) * Math.min(1, dt * 5);
+  car.dist += car.speed * dt;
   for (const rock of rocks) {
-    if (!car.hit.has(rock.at) && rock.lane === car.lane && Math.abs(rock.at - car.dist) < 30) {
+    if (!car.hit.has(rock.at) && rock.lane === car.lane && Math.abs(rock.at - car.dist) < 26 && !car.boost) {
       car.hit.add(rock.at);
       car.slow = 1;
+      if (mineCar !== null) crash(mode === "two" ? mineCar * 172 + 84 + (car.lane - 1) * 54 : 170 + (car.lane - 1) * 108, color);
     }
   }
-  if (car.dist >= GOAL) car.done = t;
+  for (const coin of coins) {
+    if (!car.got.has(coin.at) && coin.lane === car.lane && Math.abs(coin.at - car.dist) < 24) {
+      car.got.add(coin.at);
+      car.nitro = Math.min(1, car.nitro + .17);
+      if (mineCar !== null) window.sfx?.("coin");
+    }
+  }
+  if (car.dist >= GOAL) { car.done = t; if (mineCar !== null) window.sfx?.("win"); }
 }
 
 function computer(car, dt) {
-  const ahead = rocks.find(r => r.at > car.dist + 20 && r.at - car.dist < 90);
+  const ahead = rocks.find(r => r.at > car.dist + 20 && r.at - car.dist < 110);
   // kabhi-kabhi chook jata hai, taaki aap jeet sako
-  if (ahead && ahead.lane === car.lane && Math.random() < dt * 6) car.lane = car.lane === 1 ? (Math.random() < .5 ? 0 : 2) : 1;
+  if (ahead && ahead.lane === car.lane && Math.random() < dt * 5) car.lane = car.lane === 1 ? (Math.random() < .5 ? 0 : 2) : 1;
+  if (car.nitro >= 1 && Math.random() < dt) boost(1);
+}
+
+function boost(i) {
+  const car = cars?.[i];
+  if (!running || !car || car.nitro < 1 || serverNow() < startAt) return;
+  car.nitro = 0; car.boost = 1.8;
+  window.sfx?.("nitro");
 }
 
 function result() {
@@ -1392,22 +1550,23 @@ function result() {
 }
 
 function loop(now) {
-  if (!running || !q("race").classList.contains("on")) { running = false; return; }
+  if (!running || !q("race").classList.contains("on")) { running = false; engineSound(0); return; }
   const dt = Math.min(0.05, (now - last) / 1000 || 0);
   last = now;
   const t = serverNow() - startAt;
   if (t < 0) say("Taiyar... " + Math.ceil(-t / 1000));
   else {
     say("Bhago! 🏎️");
-    drive(cars[0], dt, t);
+    drive(cars[0], dt, t, 0, "#c084fc");
     if (mode !== "net") {
       if (mode === "cpu") computer(cars[1], dt);
-      drive(cars[1], dt, t);
+      drive(cars[1], dt, t, mode === "two" ? 1 : null, "#22d3ee");
     }
     net?.push();
     if (result()) { running = false; net?.push(true); }
+    engineSound(running ? cars[0].speed : 0);
   }
-  draw();
+  draw(dt);
   if (running) frame = requestAnimationFrame(loop);
 }
 
@@ -1415,6 +1574,7 @@ function begin(seed, at) {
   cancelAnimationFrame(frame);
   cars = [newCar(), newCar()];
   rocks = makeRocks(seed);
+  sparks = []; shake = 0;
   startAt = at;
   running = true;
   last = 0;
@@ -1424,6 +1584,8 @@ function begin(seed, at) {
 function idle(text) {
   cancelAnimationFrame(frame);
   running = false;
+  engineSound(0);
+  sparks = []; shake = 0;
   cars = [newCar(), newCar()];
   rocks = makeRocks(1);
   draw();
@@ -1438,8 +1600,9 @@ function setMode(next) {
   q("rlobby").classList.toggle("hide", next !== "net");
   q("rchat").classList.toggle("hide", next !== "net");
   q("rpad2").classList.toggle("hide", next !== "two");
+  q("rpads").classList.toggle("two", next === "two");
   q("rmsgs").replaceChildren();
-  idle(next === "net" ? "Dost ko bulao ya code dalo" : "◀ ▶ se rukawat se bacho");
+  idle(next === "net" ? "Dost ko bulao ya code dalo" : "◀ ▶ ya swipe · sikke lo, 🔥 nitro dabao");
 }
 
 function steer(i, dir) {
@@ -1465,7 +1628,7 @@ function enter(fb, code, me) {
       if (!force && Date.now() - sent < 120) return;
       sent = Date.now();
       const c = cars[0];
-      fb.set(at("/cars/" + me), { round, lane: c.lane, dist: Math.round(c.dist), done: c.done }).catch(fail);
+      fb.set(at("/cars/" + me), { round, lane: c.lane, dist: Math.round(c.dist), done: c.done, boost: c.boost > 0 ? 1 : 0 }).catch(fail);
     },
     start: () => fb.set(at("/race"), { seed: 1 + Math.floor(Math.random() * 1e6), at: serverNow() + 4000 }).catch(fail),
     send: text => fb.push(at("/chat"), { from: me, text }).catch(fail),
@@ -1484,7 +1647,7 @@ function enter(fb, code, me) {
     fb.onValue(at("/cars/" + other), snap => {
       const c = snap.val();
       if (!c || c.round !== round || !cars) return;
-      Object.assign(cars[1], { lane: c.lane, dist: c.dist, done: c.done });
+      Object.assign(cars[1], { lane: c.lane, dist: c.dist, done: c.done, boost: c.boost || 0 });
       draw();
       if (!running && cars[0].done) result();
     }, fail),
@@ -1534,6 +1697,25 @@ q("rstart").onclick = () => {
 };
 document.querySelectorAll("#race [data-car]").forEach(b =>
   b.onpointerdown = () => steer(+b.dataset.car, +b.dataset.dir));
+document.querySelectorAll("#race [data-boost]").forEach(b => b.onpointerdown = () => boost(+b.dataset.boost));
+// road par ungli ghumao (2 player me apni taraf)
+let swipe = {};
+canvas.onpointerdown = e => {
+  const rect = canvas.getBoundingClientRect();
+  swipe[e.pointerId] = { x: e.clientX, car: mode === "two" && e.clientX - rect.left > rect.width / 2 ? 1 : 0, moved: false };
+};
+canvas.onpointermove = e => {
+  const s = swipe[e.pointerId];
+  if (s && Math.abs(e.clientX - s.x) > 28) { steer(s.car, Math.sign(e.clientX - s.x)); s.x = e.clientX; s.moved = true; }
+};
+canvas.onpointerup = e => {
+  const s = swipe[e.pointerId], rect = canvas.getBoundingClientRect();
+  delete swipe[e.pointerId];
+  if (!s || s.moved) return;
+  const width = mode === "two" ? rect.width / 2 : rect.width, x = e.clientX - rect.left - (s.car ? width : 0);
+  steer(s.car, x < width / 2 ? -1 : 1); // tap: us taraf
+};
+canvas.onpointercancel = e => delete swipe[e.pointerId];
 q("rform").onsubmit = e => {
   e.preventDefault();
   const text = q("rmsg").value.trim();
@@ -1880,6 +2062,20 @@ const QUESTIONS = [
 ];
 let kind = "rps", room = null, round = 0, picks = {}, localPick = null, qIndex = 0;
 
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #arena{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 0}
+  #arena strong{font-size:26px;color:#fbbf24;text-shadow:0 0 14px #fbbf24}
+  .side{flex:1;max-width:150px;padding:12px 6px;border-radius:24px;border:1px solid #ffffff22;background:linear-gradient(160deg,#1b1f45,#0b0d1f);transition:transform .3s,box-shadow .3s}
+  .side small{display:block;color:#aab0d6}.side b{font-size:24px;color:#3ff5ff}
+  .hand{display:block;font-size:74px;line-height:1.35}.hand i{display:block;font-style:normal}
+  .left .hand i{transform:rotate(90deg)}.right .hand i{transform:rotate(-90deg) scaleX(-1)}
+  .hand.shake{animation:shake3 1.45s ease-in-out backwards}
+  @keyframes shake3{0%,33%,66%,100%{transform:translateY(0)}16%,50%,83%{transform:translateY(-26px)}}
+  .side.winner{transform:scale(1.07);border-color:#22c55e;box-shadow:0 0 26px #22c55eaa}
+  #nopts.rps button{display:grid;justify-items:center;gap:4px;font-size:38px;padding:12px 16px;min-width:92px;background:linear-gradient(160deg,#4c1d95,#1e1b4b)}
+  #nopts.rps button small{font-size:12px}#nopts.rps button.on{border-color:#3ff5ff;box-shadow:0 0 18px #3ff5ff}
+</style>`);
+
 q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="mini">
   <button id="nback" style="display:block;color:#c084fc">← Games</button>
   <h2 id="ntitle"></h2>
@@ -1907,6 +2103,9 @@ function drawMini() {
     b.onclick = () => choose(i);
     return b;
   }));
+  if (kind === "rps") return drawBattle(mine);
+  q("arena")?.remove();
+  q("nopts").classList.remove("rps");
   if (!room) {
     if (kind === "tot") return say(localPick ? "Aapki pasand: " + options[localPick.mine] + " · dost ko bulao" : "Chuno, ya dost ko bulao");
     if (!localPick) return say("Computer ke saath khelo, ya dost ko bulao");
@@ -1919,11 +2118,54 @@ function drawMini() {
   say("Dost: " + MOVES[picks[other]] + " · " + outcome(mine, picks[other]));
   if ((mine - picks[other] + 3) % 3 === 1) window.reportWin("rps" + room.code + "-" + round);
 }
+let duel = { key: "", at: 0 }, tally = [0, 0], timer = null;
+function drawBattle(mine) {
+  const other = room ? picks[Object.keys(picks).find(uid => uid !== me.uid)] : localPick?.other;
+  const ready = mine !== undefined && other !== undefined;
+  const key = ready ? (room ? room.code + "-" + round : "c" + localPick.at) : "";
+  if (ready && duel.key !== key) {
+    duel = { key, at: Date.now() };
+    window.sfx?.("shake");
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (mine !== other) tally[(mine - other + 3) % 3 === 1 ? 0 : 1]++;
+      window.sfx?.((mine - other + 3) % 3 === 1 ? "win" : "hop");
+      if (kind === "rps") drawMini();
+    }, 1500);
+  }
+  const shaking = ready && Date.now() - duel.at < 1450;
+  const won = ready && !shaking ? (mine === other ? 0 : (mine - other + 3) % 3 === 1 ? 1 : 2) : -1;
+  let arena = q("arena");
+  if (!arena) { arena = el("div"); arena.id = "arena"; q("nstatus").before(arena); }
+  const side = (label, hand, score, cls) => {
+    const box = el("div", "", "side " + cls), big = el("span", "", "hand" + (shaking ? " shake" : ""));
+    big.append(el("i", hand));
+    if (shaking) big.style.animationDelay = -(Date.now() - duel.at) + "ms";
+    box.append(el("small", label), big, el("b", String(score)));
+    return box;
+  };
+  const my = shaking ? "✊" : mine === undefined ? "❔" : MOVES[mine];
+  const their = shaking ? "✊" : ready ? MOVES[other] : "❔";
+  arena.replaceChildren(side("Aap", my, tally[0], "left" + (won === 1 ? " winner" : "")), el("strong", "VS"),
+    side(room ? "Dost" : "Computer", their, tally[1], "right" + (won === 2 ? " winner" : "")));
+  q("nopts").classList.add("rps");
+  q("nopts").querySelectorAll("button").forEach((b, i) => b.append(el("small", ["Rock", "Paper", "Scissor"][i])));
+  if (shaking) return say("Rock… Paper… Scissors! ✨");
+  if (ready) {
+    say(outcome(mine, other));
+    if (room && won === 1) window.reportWin("rps" + room.code + "-" + round);
+    return;
+  }
+  if (!room) return say("Neeche apna daav chuno 👇");
+  if (mine === undefined) return say("Code " + room.code + " · apni pasand chuno");
+  say("Code " + room.code + " · dost ka wait...");
+}
 const outcome = (a, b) => a === b ? "Barabar!" : (a - b + 3) % 3 === 1 ? "Aap jeete! 🎉" : "Aap haare";
 
 function choose(i) {
   if (!room) {
-    localPick = { mine: i, other: Math.floor(Math.random() * 3) };
+    if (kind === "rps" && localPick && Date.now() - duel.at < 1450) return;
+    localPick = { mine: i, other: Math.floor(Math.random() * 3), at: Date.now() };
     return drawMini();
   }
   if (picks[me.uid] !== undefined) return;
@@ -1931,6 +2173,7 @@ function choose(i) {
 }
 
 function leaveMini() {
+  clearTimeout(timer); tally = [0, 0];
   room?.stops.forEach(stop => stop());
   room?.pickStop?.();
   room = null; picks = {}; round = 0; localPick = null;
@@ -2125,7 +2368,23 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #ludo{display:block;width:100%;max-width:min(420px,62vh);margin:6px auto;border-radius:10px}
   #ludo .pulse{animation:pulse .8s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.25}}
   .die{display:inline-flex;align-items:center;gap:10px;padding:4px 22px;border-radius:18px;border:3px solid;background:#1b1830}
-  .die span{font-size:52px;line-height:1.1}.die:disabled{opacity:.55}
+  .die{gap:16px;padding:14px 26px}.die:disabled{opacity:.75}
+  .stage{width:56px;height:56px;perspective:260px}
+  .cube{display:block;position:relative;width:56px;height:56px;transform-style:preserve-3d;transform:translateZ(-28px) rotateX(var(--x)) rotateY(var(--y))}
+  .face{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:7px;border-radius:11px;background:linear-gradient(145deg,#fff,#cbd5e1);box-shadow:inset 0 0 6px #64748b;backface-visibility:hidden}
+  .face i{place-self:center;width:11px;height:11px;border-radius:50%}.face i.pip{background:#111827}.face.f1 i.pip{background:#e11d48;width:15px;height:15px}
+  .f1{transform:rotateY(0) translateZ(28px)}.f6{transform:rotateY(180deg) translateZ(28px)}.f2{transform:rotateX(90deg) translateZ(28px)}
+  .f5{transform:rotateX(-90deg) translateZ(28px)}.f3{transform:rotateY(90deg) translateZ(28px)}.f4{transform:rotateY(-90deg) translateZ(28px)}
+  .cube.roll{animation:tumble .8s cubic-bezier(.2,.7,.3,1.15) backwards}
+  @keyframes tumble{0%{transform:translateZ(-28px) translateY(-46px) rotateX(calc(var(--x) + 900deg)) rotateY(calc(var(--y) + 720deg))}65%{translate:0 6px}100%{transform:translateZ(-28px) rotateX(var(--x)) rotateY(var(--y))}}
+  .die .num{font-size:38px;min-width:26px}.num.pop{animation:numpop .45s cubic-bezier(.3,2,.5,1) backwards}
+  @keyframes numpop{from{opacity:0;transform:scale(3)}}
+  #four button{position:relative}#four .disc{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 -5px 10px #0006,inset 0 4px 6px #fff5;z-index:2}
+  .disc.d0{background:#f43f5e}.disc.d1{background:#facc15}
+  #four button.p0,#four button.p1{background:#0a0914}
+  .disc.fall{animation:fall4 .65s linear backwards}
+  @keyframes fall4{0%{transform:translateY(var(--from));animation-timing-function:ease-in}55%{transform:translateY(0);animation-timing-function:ease-out}72%{transform:translateY(-22%);animation-timing-function:ease-in}86%{transform:translateY(0)}93%{transform:translateY(-6%)}100%{transform:translateY(0)}}
+  #four button.hit .disc{animation:glow .5s ease-in-out infinite alternate}@keyframes glow{to{box-shadow:0 0 16px 5px #fff}}
   #gchatList,#dqBox{text-align:left}#gchatList{height:90px;overflow-y:auto;margin:6px 0}
   .answer{padding:12px;border-radius:14px;background:#1b1830;margin-bottom:8px;word-break:break-word}
 </style>`);
@@ -2302,13 +2561,63 @@ function boardSvg(d, can) {
     let [x, y] = spots[i];
     const key = x + ":" + y, n = seen[key] = (seen[key] || 0) + 1;
     x += (n - 1) * .18; y -= (n - 1) * .18;
-    svg += `<g data-t="${i}"><circle cx="${x}" cy="${y}" r=".65" fill="transparent"/><circle cx="${x}" cy="${y}" r=".38" fill="${COLORS[Math.floor(i / 4)]}" stroke="#111827" stroke-width=".1"/>`
-      + (can.includes(i) ? `<circle class="pulse" cx="${x}" cy="${y}" r=".53" fill="none" stroke="#7c3aed" stroke-width=".16"/>` : "") + `</g>`;
+    svg += `<g data-t="${i}"><g class="body"><circle cx="${x}" cy="${y}" r=".65" fill="transparent"/><circle cx="${x}" cy="${y}" r=".38" fill="${COLORS[Math.floor(i / 4)]}" stroke="#111827" stroke-width=".1"/>`
+      + (can.includes(i) ? `<circle class="pulse" cx="${x}" cy="${y}" r=".53" fill="none" stroke="#7c3aed" stroke-width=".16"/>` : "") + `</g></g>`;
   }
   return `<svg id="ludo" viewBox="0 0 15 15">${svg}</svg>`;
 }
 
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const TURN = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
+let seen = { p: "", n: -1, round: -1, roll: 0, move: 0, from: null };
+function cube(value) {
+  const c = el("span", "", "cube");
+  for (let face = 1; face <= 6; face++) {
+    const f = el("span", "", "face f" + face);
+    for (let i = 0; i < 9; i++) f.append(el("i", "", PIPS[face].includes(i) ? "pip" : ""));
+    c.append(f);
+  }
+  const [x, y] = TURN[value || 1];
+  c.style.setProperty("--x", x + "deg");
+  c.style.setProperty("--y", y + "deg");
+  return c;
+}
+function spotOf(p, k, v) {
+  if (v < 0) return [(p ? 11 : 2) + (k % 2) * 2, (p ? 11 : 2) + Math.floor(k / 2) * 2];
+  if (v === 56) return [(p ? 8.4 : 6.6), 6.9 + k * .4];
+  const [x, y] = v <= 50 ? TRACK[square(p, v)] : [p ? 14 - (v - 50) : v - 50, 7];
+  return [x + .5, y + .5];
+}
+function hop(d, age) { // chali hui goti ko khana-khana uchhalo
+  const now = tokens(d);
+  now.forEach((v, i) => {
+    const old = seen.from[i];
+    if (old === v) return;
+    const g = q("garea").querySelector(`[data-t="${i}"] .body`);
+    if (!g) return;
+    const p = Math.floor(i / 4), k = i % 4, end = spotOf(p, k, v);
+    const path = v < 0 || old < 0 ? [old, v] : Array.from({ length: v - old + 1 }, (_, n) => old + n);
+    const frames = [];
+    path.forEach((step, n) => {
+      const [x, y] = spotOf(p, k, step), dx = x - end[0], dy = y - end[1];
+      if (n) {
+        const [px, py] = spotOf(p, k, path[n - 1]);
+        frames.push({ transform: `translate(${(px - end[0] + dx) / 2}px,${(py - end[1] + dy) / 2 - .6}px) scale(1)` });
+      }
+      frames.push({ transform: `translate(${dx}px,${dy}px)` });
+    });
+    const time = v < 0 ? 600 : Math.max(350, (path.length - 1) * 140);
+    g.animate(frames, { duration: time, delay: -age, easing: "linear" });
+  });
+}
+
 function renderLudo(d) {
+  if (seen.round !== d.round || d.n === 0) seen = { p: d.p, n: d.n, round: d.round, roll: 0, move: 0, from: null };
+  else if (seen.n !== d.n) {
+    if (seen.p === d.p) { seen.roll = Date.now(); window.sfx?.("roll"); }
+    else { seen.move = Date.now(); seen.from = seen.p.split(",").map(Number); window.sfx?.("hop"); }
+    seen.n = d.n; seen.p = d.p;
+  }
   const win = winner(d), over = win !== undefined;
   const mine = mode === "net" ? d.turn === seat() : mode === "two" || d.turn === 0;
   const who = p => mode === "cpu" ? (p ? "Computer" : "Aap") : mode === "net" ? (p === seat() ? "Aap" : "Dost") : (p ? "Peela" : "Laal");
@@ -2316,8 +2625,16 @@ function renderLudo(d) {
   const can = !over && d.die && mine ? movable(d, d.die) : [];
   q("garea").innerHTML = boardSvg(d, can);
   q("garea").querySelectorAll("[data-t]").forEach(g => g.onclick = () => moveToken(+g.dataset.t));
-  const die = el("button", "", "die");
-  die.append(el("span", d.last ? "⚀⚁⚂⚃⚄⚅"[d.last - 1] : "🎲"), el("small", d.last ? dot(d.by) + " " + d.last : ""));
+  const die = el("button", "", "die"), stage = el("span", "", "stage"), dice = cube(d.last), num = el("b", d.last ? String(d.last) : "?", "num");
+  const rolled = Date.now() - seen.roll, walked = Date.now() - seen.move;
+  if (rolled < 850) {
+    dice.classList.add("roll"); num.classList.add("pop");
+    dice.style.animationDelay = -rolled + "ms"; num.style.animationDelay = 700 - rolled + "ms";
+  }
+  stage.append(dice);
+  die.setAttribute("aria-label", "paasa " + (d.last || ""));
+  die.append(stage, num, el("small", d.last ? dot(d.by) : "Dabao"));
+  if (seen.from && walked < 2000) hop(d, walked);
   die.disabled = over || !mine || !!d.die;
   die.style.borderColor = COLORS[d.turn];
   die.onclick = rollDie;
@@ -2331,8 +2648,8 @@ function renderLudo(d) {
   if (over) return;
   const later = (fn, ms) => cpuTimer = setTimeout(() => { if (data() === d && kind === "ludo") fn(); }, ms);
   const t = tokens(d);
-  if (mode === "cpu" && d.turn === 1) later(() => d.die ? moveToken(cpuToken(d)) : rollDie(), 700);
-  else if (can.length && new Set(can.map(i => t[i])).size === 1) later(() => moveToken(can[0]), 500); // ek hi chaal ho to apne aap
+  if (mode === "cpu" && d.turn === 1) later(() => d.die ? moveToken(cpuToken(d)) : rollDie(), 1300);
+  else if (can.length && new Set(can.map(i => t[i])).size === 1) later(() => moveToken(can[0]), 1100); // ek hi chaal ho to apne aap
 }
 
 /* ---------- State ---------- */
@@ -2370,13 +2687,27 @@ function dropDisc(c) {
 }
 
 let cpuTimer = null;
+let drop = { key: "", at: 0 };
 function renderFour(d) {
   const starter = d.round % 2, g = grid(d.moves, starter), won = line(g), turn = (d.moves.length + starter) % 2;
   const box = el("div"); box.id = "four";
+  const key = mode + d.round + ":" + d.moves;
+  if (drop.key !== key) {
+    drop = { key, at: Date.now() };
+    if (d.moves) setTimeout(() => window.sfx?.("drop"), 330);
+  }
+  const age = Date.now() - drop.at, col = d.moves ? +d.moves.at(-1) : -1;
+  const newest = col < 0 ? -1 : g.findIndex((p, i) => i % 7 === col && p !== null);
   g.forEach((p, i) => {
     const b = el("button", "", (p === null ? "" : "p" + p) + (won?.cells.includes(i) ? " hit" : ""));
     b.setAttribute("aria-label", "column " + (i % 7 + 1));
     b.onclick = () => dropDisc(i % 7);
+    const disc = el("i", "", p === null ? "" : "disc d" + p);
+    if (i === newest && age < 650) {
+      disc.classList.add("fall");
+      disc.style.cssText = `--from:${-(Math.floor(i / 7) + 1) * 118}%;animation-delay:${-age}ms`;
+    }
+    if (p !== null) b.append(disc);
     box.append(b);
   });
   q("garea").replaceChildren(box);
@@ -2724,6 +3055,7 @@ async function deleteAccount() {
     await onDisconnect(at("lastSeen/" + me)).cancel();
     window.deleting = true;
     await remove(at("circle/" + me)).catch(() => {});
+    await remove(at("notify/" + me)).catch(() => {});
     await update(at("posts/" + me), { ...Object.fromEntries(Object.keys(await read("posts/" + me).catch(() => null) || {}).map(k => [k, null])) }).catch(() => {});
     await update(at("/"), paths); // sab ek saath: fail hua to kuch nahi hatega
     await deleteUser(user);
@@ -2779,13 +3111,14 @@ window.addEventListener("popstate", () => {
 /* ---------- Notification ---------- */
 import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getDatabase, ref, set } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import { getDatabase, ref, set, get, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 
 const SERVER = "https://rynox-push.amansharma70814.workers.dev";
 const PUBLIC_KEY = "BNoZI8YKAql1R93EWKHUTL64BsXG9BEyNz-TK2BCdVoibxucW7cObYUHBIXnFBRvpQxHHrf6FwN4XdLSse5Epjs";
 const q = id => document.getElementById(id);
 const auth = getAuth(getApp()), db = getDatabase(getApp());
-const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const app = window.RynoxApp; // Android app ke andar ho to
+const supported = !app && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const registration = supported ? navigator.serviceWorker.register("sw.js").catch(() => null) : null;
 
 q("home").insertAdjacentHTML("afterbegin", `<button class="main hide" id="notifyHome" style="width:100%">🔔 Notification chalu karo</button>`);
@@ -2793,6 +3126,12 @@ q("profile").insertAdjacentHTML("beforeend", `<button class="main hide" id="noti
 
 function paint() {
   const logged = !!auth.currentUser, on = supported && Notification.permission === "granted";
+  if (app) {
+    q("notifyHome").classList.add("hide");
+    q("notifyBtn").classList.toggle("hide", !logged);
+    q("notifyBtn").textContent = "🔔 Notification / battery setting";
+    return;
+  }
   q("notifyHome").classList.toggle("hide", !logged || !supported || on);
   q("notifyBtn").classList.toggle("hide", !logged);
   q("notifyBtn").textContent = on ? "🔔 Notification chalu hai" : "🔔 Notification chalu karo";
@@ -2813,6 +3152,10 @@ async function subscribe() {
 
 async function turnOn() {
   const note = q("notifyMsg");
+  if (app) {
+    note.textContent = "Battery me RYNOX ko \"No restrictions / Unrestricted\" rakho, aur Auto launch chalu karo.";
+    return app.settings();
+  }
   if (!supported) return note.textContent = "Is browser me notification nahi chalti. Chrome use karo.";
   try {
     if (await Notification.requestPermission() !== "granted")
@@ -2826,9 +3169,16 @@ q("notifyHome").onclick = q("notifyBtn").onclick = turnOn;
 
 // dost ko khabar do (8 second me ek hi baar)
 const last = {};
-window.notify = async to => {
-  if (!auth.currentUser || Date.now() - (last[to] || 0) < 8000) return;
-  last[to] = Date.now();
+let myName = "";
+window.notify = async (to, type = "msg") => {
+  const me = auth.currentUser?.uid;
+  if (!me || Date.now() - (last[type + to] || 0) < 3000) return;
+  last[type + to] = Date.now();
+  // app wale dost ke liye
+  try {
+    myName ||= (await get(ref(db, "users/" + me + "/name"))).val() || "Dost";
+    set(ref(db, "notify/" + to + "/" + me), { t: serverTimestamp(), n: myName.slice(0, 40), k: type }).catch(() => {});
+  } catch {}
   try {
     await fetch(SERVER, {
       method: "POST", headers: { "content-type": "application/json" },
@@ -2839,6 +3189,8 @@ window.notify = async to => {
 
 onAuthStateChanged(auth, async user => {
   paint();
+  myName = "";
+  if (app) return user ? app.start(user.refreshToken, user.uid) : app.stop();
   if (!supported) return;
   if (user) {
     if (Notification.permission === "granted") subscribe().catch(() => {});
@@ -3397,6 +3749,341 @@ onAuthStateChanged(auth, user => {
     }, () => {});
   }, () => {}));
 });
+</script>
+<script type="module">
+/* ---------- awaaz, password bhool gaye, password badlo ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, sendPasswordResetEmail, updatePassword, EmailAuthProvider, reauthenticateWithCredential }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+const q = id => document.getElementById(id);
+const auth = getAuth(getApp());
+
+/* chhoti awaazein (koi file nahi chahiye) */
+let ctx = null;
+const SOUNDS = {
+  drop: [[220, .07, "triangle", 0], [160, .09, "triangle", .09]],
+  roll: [[300, .04, "square", 0], [420, .04, "square", .12], [360, .04, "square", .24], [500, .04, "square", .36], [640, .12, "triangle", .68]],
+  hop: [[520, .06, "sine", 0], [660, .06, "sine", .1]],
+  shake: [[200, .08, "triangle", .2], [200, .08, "triangle", .7], [200, .08, "triangle", 1.2]],
+  win: [[523, .12, "triangle", 0], [659, .12, "triangle", .12], [784, .28, "triangle", .24]],
+  coin: [[988, .05, "square", 0], [1319, .12, "square", .05]],
+  crash: [[90, .3, "sawtooth", 0], [60, .3, "sawtooth", .05]],
+  nitro: [[300, .1, "sawtooth", 0], [500, .1, "sawtooth", .08], [800, .25, "sawtooth", .16]]
+};
+window.sfx = name => {
+  try {
+    ctx ||= new AudioContext();
+    ctx.resume();
+    for (const [freq, long, type, after] of SOUNDS[name] || []) {
+      const osc = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime + after;
+      osc.type = type; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(.09, t); gain.gain.exponentialRampToValueAtTime(.001, t + long);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t); osc.stop(t + long);
+    }
+  } catch {}
+};
+
+/* password bhool gaye */
+q("signup").insertAdjacentHTML("afterend", `<br><button type="button" id="forgot" style="display:block;margin:12px auto;background:none;border:0;color:#c084fc;text-decoration:underline">🔑 Password bhool gaye?</button>`);
+q("forgot").onclick = async () => {
+  const email = q("email").value.trim(), note = q("authMsg");
+  if (!/^\S+@\S+\.\S+$/.test(email)) return note.textContent = "Pehle upar apna email likho, phir ye button dabao";
+  note.textContent = "Bhej rahe hain...";
+  try {
+    await sendPasswordResetEmail(auth, email);
+    note.textContent = "Agar is email se account hai to reset link bhej diya ✅ Gmail me Inbox aur Spam dono dekho.";
+  } catch (e) { note.textContent = "Nahi hua: " + e.code; }
+};
+
+/* login hote hue password badlo */
+q("profile").insertAdjacentHTML("beforeend", `<div id="passBox" class="hide" style="margin-top:12px">
+  <button type="button" class="main" id="passOpen">🔑 Password badlo</button>
+  <form id="passForm" class="hide">
+    <input class="field" id="passOld" type="password" placeholder="Purana password" autocomplete="current-password">
+    <input class="field" id="passNew" type="password" placeholder="Naya password (6+ akshar)" autocomplete="new-password">
+    <button class="main">Save karo</button>
+    <button type="button" id="passForgot" style="background:none;border:0;color:#c084fc;text-decoration:underline">Purana bhool gaye? Email bhejo</button>
+  </form>
+  <p id="passMsg"></p>
+</div>`);
+const note = text => q("passMsg").textContent = text;
+q("passOpen").onclick = () => { q("passForm").classList.toggle("hide"); note(""); };
+q("passForm").onsubmit = async e => {
+  e.preventDefault();
+  const user = auth.currentUser, old = q("passOld").value, fresh = q("passNew").value;
+  if (!user || !old) return note("Purana password likho");
+  if (fresh.length < 6) return note("Naya password kam se kam 6 akshar ka");
+  note("Badal rahe hain...");
+  try {
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, old));
+    await updatePassword(user, fresh);
+    window.RynoxApp?.start(user.refreshToken, user.uid);
+    q("passForm").reset(); q("passForm").classList.add("hide");
+    note("Password badal gaya ✅");
+  } catch (e) { note(/password|credential/.test(e.code || "") ? "Purana password galat hai" : "Nahi hua: " + (e.code || e.message)); }
+};
+q("passForgot").onclick = () => sendPasswordResetEmail(auth, auth.currentUser.email)
+  .then(() => note("Link bhej diya: " + auth.currentUser.email + " (Spam bhi dekho)"))
+  .catch(e => note("Nahi hua: " + e.code));
+onAuthStateChanged(auth, user => { q("passBox").classList.toggle("hide", !user); q("passForm").classList.add("hide"); q("passForm").reset(); note(""); });
+</script>
+<script type="module">
+/* ---------- Draw and Guess: ek banaye, dusra pehchane ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, get, set, push, onValue, runTransaction }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const q = id => document.getElementById(id);
+const auth = getAuth(getApp()), db = getDatabase(getApp());
+const at = path => ref(db, path);
+const el = (tag, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+// pehla naam dikhta hai, baaki bhi sahi maane jaate hain
+const WORDS = ["ghar|house|home", "ped|tree|per", "phool|flower|ful", "chand|moon|chaand", "suraj|sun", "billi|cat", "kutta|dog", "machli|fish|machhli", "dil|heart", "chashma|glasses|specs", "gadi|car|gaadi", "cycle|bicycle|saikal", "chhata|umbrella|chata", "aam|mango", "kela|banana", "seb|apple", "chai|tea|cup", "cake", "icecream|ice cream", "pizza", "samosa", "momos|momo", "panipuri|golgappa|golgappe|pani puri", "kitab|book", "mobile|phone", "ghadi|clock|watch", "taara|star|tara", "badal|cloud", "baarish|rain|barish", "pahad|mountain|pahaad", "nadi|river", "naav|boat|nav", "hawai jahaz|plane|aeroplane|jahaz", "rail|train", "saanp|snake|saap", "haathi|elephant|hathi", "sher|lion", "titli|butterfly", "chidiya|bird", "aankh|eye|ankh", "kaan|ear", "naak|nose", "haath|hand|hath", "joota|shoe|juta", "topi|cap|hat", "anguthi|ring", "gift|tohfa", "gubbara|balloon", "guitar", "camera", "tv|television", "bulb", "chabi|key|chaabi", "tala|lock|taala", "seedhi|ladder|sidhi", "crown|taj|mukut", "rainbow|indradhanush", "snowman", "robot", "bhoot|ghost"];
+const norm = text => text.toLowerCase().replace(/[^a-z]/g, "");
+const COLORS = ["#111111", "#ef4444", "#f97316", "#facc15", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#92400e"];
+
+let me = null, mode = "two", room = null, data = null, color = "#111111", size = 8, stroke = null, sent = 0, clock = null, offset = 0, choices = null, shown = "";
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #dgcanvas{display:block;width:100%;max-width:min(360px,44vh);aspect-ratio:1;margin:6px auto;border-radius:16px;background:#fff;touch-action:none;box-shadow:0 0 24px #a855f755}
+  #dgtools{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0}
+  #dgtools button{width:30px;height:30px;border-radius:50%;border:2px solid #ffffff55;padding:0}
+  #dgtools button.on{border-color:#fff;box-shadow:0 0 0 3px #c084fc}
+  #dgtools button.tool{background:#1b1f45;font-size:14px}
+  #dgword{font-size:22px;font-weight:bold;letter-spacing:3px;margin:6px 0}
+  #dgtop{display:flex;justify-content:space-between;color:#3ff5ff;font-size:14px}
+  #dgfeed{max-height:14vh;overflow-y:auto;text-align:left}#dgfeed p{margin:4px 0;padding:6px 12px;border-radius:12px;background:#161a36}
+  #dgfeed p.right{background:#15803d}
+  #dgpick button{display:block;width:100%;margin:8px 0}
+  #dglobby{flex-wrap:wrap}
+</style>`);
+q("ttt").insertAdjacentHTML("afterend", `<section class="screen center" id="dg">
+  <button id="dgback" style="display:block;color:#c084fc">← Games</button>
+  <h2>🖌️ Draw and Guess</h2>
+  <div class="modes"><button id="dgtwo">👥 Ek phone</button><button id="dgnet">🌐 Online</button></div>
+  <div id="dglobby" class="line hide">
+    <button class="main" id="dgcreate">Room banao</button>
+    <input class="field" id="dgcode" inputmode="numeric" maxlength="6" placeholder="Code">
+    <button class="main" id="dgjoin">Join</button>
+    <div class="pick" data-kind="guess"></div>
+  </div>
+  <p id="dgstatus"></p>
+  <div id="dgplay" class="hide">
+    <div id="dgtop"><span id="dgscore"></span><span id="dgtime"></span></div>
+    <div id="dgword"></div>
+    <div id="dgpick"></div>
+    <canvas id="dgcanvas" width="600" height="600"></canvas>
+    <div id="dgtools"></div>
+    <form id="dgform" class="line"><input class="field" id="dgguess" placeholder="Kya bana hai? Likho..." autocomplete="off" maxlength="30"><button class="main">Bhejo</button></form>
+    <div id="dgfeed"></div>
+    <button class="main" id="dgnext">Agla round 🔁</button>
+  </div>
+</section>`);
+
+const canvas = q("dgcanvas"), ctx = canvas.getContext("2d");
+const say = text => q("dgstatus").textContent = text;
+const now = () => Date.now() + offset;
+const fresh = round => ({ round, word: "", end: 0, won: false, lost: false, strokes: {}, guesses: {} });
+const seat = () => !room || !data ? -1 : data.host === me?.uid ? 0 : data.guest === me?.uid ? 1 : -1;
+const drawing = () => mode === "two" || data.round % 2 === seat(); // is phone par drawing kaun karta hai
+const over = () => data && (data.won || data.lost);
+
+function paintStrokes() {
+  ctx.clearRect(0, 0, 600, 600);
+  ctx.lineCap = ctx.lineJoin = "round";
+  for (const line of Object.values({ ...data?.strokes, ...(stroke && { [stroke.id]: stroke }) })) {
+    const pts = String(line.p).split(" ").map(s => s.split(",").map(Number));
+    ctx.strokeStyle = line.c; ctx.lineWidth = line.w;
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (const [x, y] of pts.length > 1 ? pts : [[pts[0][0] + .1, pts[0][1]]]) ctx.lineTo(x, y);
+    ctx.stroke();
+  }
+}
+
+const roomWrite = (path, value) => set(at("rooms/" + room + "/" + path), value).catch(e => say("Error: " + e.message));
+function change(patch) { // round ki cheezein badlo
+  if (mode === "two") { Object.assign(data, patch); return render(); }
+  for (const [key, value] of Object.entries(patch)) roomWrite(key, value);
+}
+
+function render() {
+  q("dgtwo").classList.toggle("on", mode === "two");
+  q("dgnet").classList.toggle("on", mode === "net");
+  q("dglobby").classList.toggle("hide", mode !== "net" || !!room);
+  const waiting = mode === "net" && (!data || !data.guest);
+  q("dgplay").classList.toggle("hide", !data || waiting);
+  if (!data) return say(mode === "net" ? (room ? "Room judh raha hai..." : "Dost ko bulao, ya code se join karo") : "");
+  if (waiting) return say("Code " + room + " · dost ka wait...");
+  const artist = drawing(), word = data.word.split("|")[0], picking = !data.word;
+  q("dgscore").textContent = "⭐ Team score: " + (data.score || 0) + " · Round " + (data.round + 1);
+  q("dgnext").classList.toggle("hide", !over());
+
+  // word chunna
+  const pickBox = q("dgpick");
+  if (picking && artist) {
+    if (!choices) choices = [...WORDS].sort(() => Math.random() - .5).slice(0, 3);
+    pickBox.replaceChildren(...choices.map(w => {
+      const b = el("button", "main", w.split("|")[0]);
+      b.type = "button";
+      b.onclick = () => { choices = null; hidden = false; change({ word: w, end: now() + 90000 }); };
+      return b;
+    }));
+  } else pickBox.replaceChildren();
+  canvas.classList.toggle("hide", picking && artist);
+  q("dgtools").classList.toggle("hide", picking || !artist || over() || (mode === "two" && hidden));
+  q("dgform").classList.toggle("hide", picking || over() || (artist && mode === "net") || (mode === "two" && !hidden));
+
+  const blanks = [...word].map(ch => ch === " " ? "  " : "_").join(" ");
+  q("dgword").textContent = picking ? "" : over() ? word.toUpperCase() : artist && !(mode === "two" && hidden) ? "Banao: " + word : blanks;
+  if (mode === "two" && !picking && !over() && !hidden) {
+    const b = el("button", "main", "✅ Ban gaya, phone dost ko do");
+    b.type = "button"; b.onclick = () => { hidden = true; render(); };
+    pickBox.append(b);
+  }
+  say(data.won ? "Pehchan liya! 🎉 Dono jeete" : data.lost ? "Time khatam ⏰" : picking ? (artist ? "Ek word chuno (dost ko mat dikhana)" : "Dost word chun raha hai...")
+    : artist && mode === "net" ? "Drawing banao, likhna mana hai 😄" : mode === "two" && !hidden ? "Chupke se banao" : "Pehchano kya bana hai");
+
+  q("dgfeed").replaceChildren(...Object.values(data.guesses || {}).reverse().map(g =>
+    el("p", g.ok ? "right" : "", (mode === "two" ? "" : g.by === me.uid ? "Aap: " : "Dost: ") + g.t + (g.ok ? " ✅" : " ❌"))));
+  const key = room + ":" + data.round + ":" + data.won;
+  if (data.won && shown !== key) { shown = key; window.sfx?.("win"); if (!artist && mode === "net") window.reportWin?.("guess" + key); }
+  paintStrokes();
+}
+let hidden = false;
+
+function tick() {
+  if (!data?.word || over() || !q("dg").classList.contains("on")) { q("dgtime").textContent = ""; return; }
+  const left = Math.max(0, Math.ceil((data.end - now()) / 1000));
+  q("dgtime").textContent = "⏱️ " + left + "s";
+  if (!left && (mode === "two" || drawing())) change({ lost: true });
+}
+
+function addPoint(e, start) {
+  const r = canvas.getBoundingClientRect();
+  const x = Math.round(Math.max(0, Math.min(600, (e.clientX - r.left) / r.width * 600))), y = Math.round(Math.max(0, Math.min(600, (e.clientY - r.top) / r.height * 600)));
+  if (start) stroke = { id: "s" + Date.now().toString(36) + Math.floor(Math.random() * 1e4), c: color, w: size, p: x + "," + y };
+  else stroke.p += " " + x + "," + y;
+  paintStrokes();
+}
+function sendStroke(force) {
+  if (!stroke || (!force && Date.now() - sent < 150)) return;
+  sent = Date.now();
+  const { id, ...line } = stroke;
+  if (mode === "two") data.strokes[id] = line;
+  else roomWrite("strokes/" + id, line);
+}
+canvas.onpointerdown = e => {
+  if (!data?.word || over() || !drawing() || (mode === "two" && hidden)) return;
+  canvas.setPointerCapture(e.pointerId);
+  addPoint(e, true); sendStroke(true);
+};
+canvas.onpointermove = e => { if (stroke && e.buttons) { addPoint(e); sendStroke(); } };
+canvas.onpointerup = canvas.onpointercancel = () => { if (stroke) { sendStroke(true); stroke = null; } };
+
+for (const c of COLORS) {
+  const b = el("button", c === color ? "on" : "");
+  b.type = "button"; b.style.background = c; b.setAttribute("aria-label", "rang " + c);
+  b.onclick = () => { color = c; size = 8; mark(b); };
+  q("dgtools").append(b);
+}
+function mark(b) { q("dgtools").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); }
+for (const [text, label, action] of [["🧽", "mitao", b => { color = "#ffffff"; size = 36; mark(b); }], ["🗑️", "saaf karo", () => { if (mode === "two") { data.strokes = {}; paintStrokes(); } else roomWrite("strokes", null); }]]) {
+  const b = el("button", "tool", text);
+  b.type = "button"; b.setAttribute("aria-label", label); b.onclick = () => action(b);
+  q("dgtools").append(b);
+}
+
+q("dgform").onsubmit = e => {
+  e.preventDefault();
+  const text = q("dgguess").value.trim();
+  if (!text || !data?.word || over()) return;
+  q("dgguess").value = "";
+  const ok = data.word.split("|").some(w => norm(w) === norm(text));
+  const guess = { t: text, by: me?.uid || "local", ok };
+  if (mode === "two") (data.guesses ||= {})["g" + Date.now()] = guess;
+  else push(at("rooms/" + room + "/guesses"), guess).catch(err => say("Error: " + err.message));
+  if (ok) change({ score: (data.score || 0) + 1, won: true });
+  else { window.sfx?.("hop"); if (mode === "two") render(); }
+};
+q("dgnext").onclick = () => {
+  choices = null; hidden = false;
+  if (mode === "two") { data = { ...fresh(data.round + 1), score: data.score }; return render(); }
+  const round = data.round;
+  runTransaction(at("rooms/" + room), d => {
+    if (d === null || d.round !== round) return d;
+    return { ...d, ...fresh(round + 1) };
+  }).catch(e => say("Error: " + e.message));
+};
+
+function leave() {
+  room && stop?.();
+  stop = null; room = null; data = null; choices = null; stroke = null; hidden = false;
+}
+let stop = null;
+function setMode(next) {
+  leave();
+  mode = next;
+  if (next === "two") data = fresh(0);
+  render();
+}
+function enter(code) {
+  leave();
+  mode = "net"; room = code;
+  onValue(at(".info/serverTimeOffset"), s => offset = s.val() || 0, { onlyOnce: true });
+  stop = onValue(at("rooms/" + code), s => {
+    if (room !== code || !s.val()) return;
+    const v = s.val();
+    if (data && v.round !== data.round) { choices = null; stroke = null; }
+    data = { ...fresh(0), ...v };
+    render();
+  }, e => say("Error: " + e.message));
+  render();
+}
+async function create() {
+  if (!me) return say("Pehle Chat tab me login karo");
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  try {
+    await set(at("rooms/" + code), { dg: true, host: me.uid, round: 0, word: "", end: 0, won: false, lost: false, score: 0 });
+    enter(code);
+    return code;
+  } catch (e) { say("Error: " + e.message); }
+}
+async function join(code) {
+  if (!me) return say("Pehle Chat tab me login karo");
+  if (!/^\d{6}$/.test(code)) return say("6 number ka code dalo");
+  try {
+    const v = (await get(at("rooms/" + code))).val();
+    if (!v?.dg) return say("Ye room nahi mila");
+    if (v.host !== me.uid) {
+      const res = await runTransaction(at("rooms/" + code + "/guest"), g => g === null || g === me.uid ? me.uid : undefined);
+      if (!res.committed) return say("Room bhar gaya hai");
+    }
+    enter(code);
+  } catch (e) { say("Error: " + e.message); }
+}
+function open() {
+  go("dg");
+  document.body.classList.add("playing");
+  setMode("two");
+  clearInterval(clock); clock = setInterval(tick, 500);
+}
+q("dgtwo").onclick = () => setMode("two");
+q("dgnet").onclick = () => setMode("net");
+q("dgcreate").onclick = create;
+q("dgjoin").onclick = () => join(q("dgcode").value.trim());
+q("dgback").onclick = () => { leave(); clearInterval(clock); go("games"); };
+onAuthStateChanged(auth, user => { me = user; if (!user && room) leave(); });
+
+const card = el("button", "card row");
+card.append(el("b", "", "🖌️ Draw and Guess"), el("small", "", "Banao aur pehchano"));
+card.onclick = open;
+q("games").appendChild(card);
+window.openGuess = () => { open(); setMode("net"); };
+window.createGuess = create;
+window.joinGuess = join;
 </script>
 </body>
 </html>
