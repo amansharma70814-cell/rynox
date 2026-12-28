@@ -498,13 +498,32 @@ function drawFriends() {
   }
 }
 
-function watchPresence() {
-  stops.push(onValue(at(".info/connected"), snap => {
-    if (!snap.val() || !me) return;
+// app peeche jaye (minimize/screen band) to offline, wapas aaye to online
+let connected = false;
+function setPresence() {
+  if (!me) return;
+  if (connected && !document.hidden) {
+    if (myConn) return;
     myConn = push(at("status/" + me.uid));
     onDisconnect(myConn).remove();
     onDisconnect(at("lastSeen/" + me.uid)).set(serverTimestamp());
     set(myConn, true);
+  } else if (myConn) {
+    const old = myConn;
+    myConn = null;
+    if (connected) {
+      remove(old);
+      set(at("lastSeen/" + me.uid), serverTimestamp());
+    }
+  }
+}
+document.addEventListener("visibilitychange", setPresence);
+
+function watchPresence() {
+  stops.push(onValue(at(".info/connected"), snap => {
+    connected = !!snap.val();
+    if (!connected) myConn = null; // server ne purana hata diya hoga
+    setPresence();
   }));
   stops.push(onValue(at("friends/" + me.uid), snap => {
     friends = snap.val() || {};
@@ -676,6 +695,7 @@ $("signup").onclick = () => {
 $("logout").onclick = async () => {
   if (online) online.leave();
   if (myConn) await Promise.all([remove(myConn), set(at("lastSeen/" + me.uid), serverTimestamp())]).catch(() => {});
+  myConn = null; connected = false;
   signOut(auth);
 };
 $("dmBack").onclick = () => show("friendsBox");
