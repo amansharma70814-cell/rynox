@@ -2722,14 +2722,18 @@ async function deleteAccount() {
     if (id) paths["ids/" + id] = null;
     for (const key of ["users", "partner", "status", "lastSeen", "pushSubs"]) paths[key + "/" + me] = null;
     await onDisconnect(at("lastSeen/" + me)).cancel();
+    window.deleting = true;
+    await update(at("posts/" + me), { ...Object.fromEntries(Object.keys(await read("posts/" + me).catch(() => null) || {}).map(k => [k, null])) }).catch(() => {});
     await update(at("/"), paths); // sab ek saath: fail hua to kuch nahi hatega
     await deleteUser(user);
+    window.deleting = false;
     try { localStorage.removeItem("rynoxPin"); } catch {}
     q("deletePass").value = "";
     q("deleteBox").classList.add("hide");
     note.textContent = "";
     alert("Account delete ho gaya");
   } catch (e) {
+    window.deleting = false;
     note.textContent = /password|credential/.test(e.code || "") ? "Password galat hai" : "Nahi ho paya: " + e.message;
   }
   q("doDelete").disabled = false;
@@ -2758,6 +2762,8 @@ const arm = () => { if (!history.state?.rynox) history.pushState({ rynox: 1 }, "
 document.addEventListener("click", arm, true);
 window.addEventListener("popstate", () => {
   if (q("lock")) return history.back();
+  const over = [...document.querySelectorAll(".over")].at(-1);
+  if (over) { over.querySelector(".oback").click(); return arm(); }
   const screen = document.querySelector(".screen.on");
   if (screen.id === "chat" && !q("dmBox").classList.contains("hide")) q("dmBack").click();
   else if (screen.id === "home") return history.back();
@@ -2845,7 +2851,7 @@ onAuthStateChanged(auth, async user => {
 /* ---------- Naya look: neon design, animation, profile photo aur bio ---------- */
 import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import { getDatabase, ref, set, push, remove, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 
 const q = id => document.getElementById(id);
 const auth = getAuth(getApp()), db = getDatabase(getApp());
@@ -3151,25 +3157,185 @@ function drawProfile() {
   for (const [n, label] of [[stats.friends, "FRIENDS"], [stats.days, "DIN SAATH"], [stats.wins, "WINS"]]) {
     const s = el("div", "stat", label);
     s.prepend(el("b", "", n));
+    if (label === "FRIENDS") { s.classList.add("tap"); s.setAttribute("role", "button"); s.onclick = friendsPage; }
     row.append(s);
   }
   box.replaceChildren(card, row);
+}
+
+/* ---------- friends list, dost ki profile aur photos (Instagram jaisa) ---------- */
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .stat.tap{cursor:pointer;border-color:#3ff5ff66}.stat.tap::after{content:"dekho ›";display:block;font-size:10px;letter-spacing:0;color:#8f94b8}
+  .over{position:fixed;inset:0;z-index:20;overflow-y:auto;background:#05060f;padding:12px 14px 30px;animation:slide .3s ease-out}
+  @keyframes slide{from{transform:translateX(40px);opacity:0}}
+  .over>div{max-width:520px;margin:0 auto}
+  .obar{display:flex;align-items:center;gap:12px;margin-bottom:14px}.obar h3{margin:0;font-size:20px}
+  .oback{width:42px;height:42px;border-radius:50%;background:#161a36;border:1px solid var(--line);font-size:20px;padding:0}
+  .frow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-bottom:10px;padding:12px;border-radius:18px;border:1px solid var(--line);background:#10132a}
+  .frow span:last-child{min-width:0}.frow b{display:block}.frow small{display:block;color:#8f94b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .frow.live .av,.ig .av.live{border-color:#22c55e;box-shadow:0 0 14px #22c55e99}
+  .ig{display:flex;align-items:center;gap:10px}.ig .av{width:92px;height:92px;font-size:34px;border-width:3px}
+  .ig div{flex:1;text-align:center;font-size:12px;color:#aab0d6}.ig div b{display:block;font-size:21px;color:#fff}
+  .who{margin:12px 0}.who b{display:block;font-size:17px}.who p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.who small{color:#8f94b8}
+  .acts{display:flex;gap:8px;margin-bottom:16px}.acts button{flex:1;margin:0;padding:12px;border-radius:14px}
+  .acts button:not(.main){background:#161a36;border:1px solid var(--line)}
+  .posts{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+  .posts button{aspect-ratio:1;padding:0;border:0;border-radius:6px;overflow:hidden;background:#10132a}
+  .posts img{width:100%;height:100%;object-fit:cover;display:block}
+  .posts p{grid-column:1/-1;text-align:center;color:#8f94b8}
+  .big img{display:block;width:100%;max-height:75dvh;object-fit:contain;border-radius:16px}
+  #myPosts h3{margin:18px 0 10px}#myPosts .main{display:block;width:100%;text-align:center;border-radius:16px;padding:13px;margin-bottom:10px;cursor:pointer}
+</style>`);
+
+const safePic = src => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src || "");
+
+function page(title, onClose) {
+  const over = el("div", "over"), box = el("div"), bar = el("div", "obar");
+  const back = el("button", "oback", "←"), head = el("h3", "", title);
+  back.type = "button"; back.setAttribute("aria-label", "Peeche");
+  back.onclick = () => { over.remove(); onClose?.(); };
+  bar.append(back, head); box.append(bar); over.append(box);
+  document.body.append(over);
+  return { over, box, head, back };
+}
+
+function grid(box, list, mine, empty) {
+  box.replaceChildren(...list.map(([key, post]) => {
+    const b = el("button"), img = el("img");
+    img.src = post.img; img.alt = "photo"; img.loading = "lazy";
+    b.type = "button"; b.append(img);
+    b.onclick = () => openPhoto(key, post.img, mine);
+    return b;
+  }));
+  if (!list.length) box.append(el("p", "", empty));
+}
+const postList = snap => Object.entries(snap.val() || {}).filter(([, p]) => safePic(p?.img)).sort((a, b) => b[1].t - a[1].t);
+
+function openPhoto(key, src, mine) {
+  const view = page("Photo"), big = el("div", "big"), img = el("img");
+  img.src = src; big.append(img); view.box.append(big);
+  if (!mine) return;
+  const del = el("button", "main", "🗑️ Delete karo");
+  del.style.cssText = "width:100%;margin-top:14px";
+  del.onclick = () => confirm("Ye photo delete karni hai?") &&
+    remove(at("posts/" + auth.currentUser.uid + "/" + key)).then(view.back.onclick).catch(failed);
+  view.box.append(del);
+}
+
+function friendsPage() {
+  const view = page("Friends");
+  const rows = [...q("friendList").querySelectorAll(".item[data-uid]")];
+  if (!rows.length) view.box.append(el("p", "", "Abhi koi friend nahi. Chat tab me ID se add karo."));
+  for (const row of rows) {
+    const { uid, name } = row.dataset, live = row.classList.contains("live");
+    const b = el("button", "frow" + (live ? " live" : "")), text = el("span");
+    const info = el("small", "", person(uid).bio || (live ? "online" : "profile dekho"));
+    b.type = "button"; text.append(el("b", "", name), info);
+    b.append(avatar(uid, name), text);
+    b.onclick = () => friendPage(uid, name, live);
+    view.box.append(b);
+  }
+}
+
+function friendPage(uid, name, live) {
+  let off = [];
+  const view = page(name, () => off.forEach(f => f()));
+  const top = el("div", "ig"), av = avatar(uid, name), who = el("div", "who"), acts = el("div", "acts"), posts = el("div", "posts");
+  if (live) av.classList.add("live");
+  av.onclick = () => { const src = people[uid]?.photo; if (safePic(src)) openPhoto("", src, false); };
+  const count = label => { const d = el("div", "", label), b = el("b", "", "–"); d.prepend(b); top.append(d); return b; };
+  top.append(av);
+  const nPosts = count("Photos"), nFriends = count("Friends"), nWins = count("Wins");
+
+  const message = el("button", "main", "💬 Message"), games = el("button", "", "🎮 Game khelo");
+  const leave = () => document.querySelectorAll(".over").forEach(o => o.querySelector(".oback").click());
+  message.onclick = () => { leave(); go("chat"); q("friendList").querySelector(`.item[data-uid="${uid}"] button`)?.click(); };
+  games.onclick = () => { leave(); go("games"); };
+  acts.append(message, games);
+  view.box.append(top, who, acts, posts);
+
+  off.push(onValue(at("users/" + uid), s => {
+    const p = s.val() || {};
+    nFriends.textContent = p.friendCount ?? "–";
+    nWins.textContent = p.wins ?? 0;
+    who.replaceChildren(el("b", "", p.name || name), el("p", "", p.bio || "Bio abhi nahi likha"), el("small", "", p.id ? "ID: " + p.id : ""));
+  }, () => {}));
+  off.push(onValue(at("posts/" + uid), s => {
+    const list = postList(s);
+    nPosts.textContent = list.length;
+    grid(posts, list, false, "Abhi koi photo nahi 📷");
+  }, () => posts.replaceChildren(el("p", "", "Photos abhi nahi dikh sakti"))));
+}
+
+/* apni photos */
+q("me").insertAdjacentHTML("afterend", `<div id="myPosts"></div>`);
+function fit(file) { // badi photo ko chhota karo
+  return new Promise((done, fail) => {
+    const img = new Image();
+    img.onload = () => {
+      let size = 900, data;
+      do {
+        const k = Math.min(1, size / Math.max(img.width, img.height)), canvas = el("canvas");
+        canvas.width = Math.round(img.width * k); canvas.height = Math.round(img.height * k);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        data = canvas.toDataURL("image/jpeg", .75);
+        size *= .8;
+      } while (data.length > 280000);
+      URL.revokeObjectURL(img.src);
+      done(data);
+    };
+    img.onerror = () => fail(new Error("ye photo nahi khuli"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+function watchMyPosts(uid) {
+  const add = el("label", "main", "➕ Photo daalo"), pick = el("input", "hide"), posts = el("div", "posts");
+  pick.type = "file"; pick.accept = "image/*"; pick.id = "postPick";
+  let total = 0;
+  pick.onchange = () => {
+    const file = pick.files[0]; pick.value = "";
+    if (!file) return;
+    if (total >= 12) return alert("Abhi 12 photo tak hi. Koi purani delete karo.");
+    fit(file).then(img => set(push(at("posts/" + uid)), { img, t: Date.now() }))
+      .catch(e => alert("Photo upload nahi hui: " + e.message + "\nFirebase me naye rules publish kiye kya?"));
+  };
+  add.append(pick);
+  q("myPosts").replaceChildren(el("h3", "", "📸 Meri photos"), add, posts);
+  offs.push(onValue(at("posts/" + uid), s => {
+    const list = postList(s);
+    total = list.length;
+    grid(posts, list, true, "Pehli photo daalo 💜");
+  }, () => posts.replaceChildren(el("p", "", "Photos ke liye Firebase me naye rules publish karo"))));
+}
+
+const shared = {}; // wahi number baar baar mat likho
+function share(uid, key, n) {
+  if (window.deleting || shared[uid + key] === n) return;
+  shared[uid + key] = n;
+  set(at("users/" + uid + "/" + key), n).catch(() => {});
 }
 
 onAuthStateChanged(auth, user => {
   offs.forEach(off => off()); offs = []; coupleOff?.(); coupleOff = null;
   Object.values(listens).forEach(off => off()); listens = {}; people = {};
   stats = { friends: 0, days: 0, wins: 0 };
+  document.querySelectorAll(".over").forEach(o => o.querySelector(".oback").click());
+  q("myPosts").replaceChildren();
   drawProfile();
   if (!user) return;
   person(user.uid);
-  offs.push(onValue(at("friends/" + user.uid), s => { stats.friends = Object.keys(s.val() || {}).length; drawProfile(); }, () => {}));
+  offs.push(onValue(at("friends/" + user.uid), s => {
+    stats.friends = Object.keys(s.val() || {}).length; drawProfile();
+    share(user.uid, "friendCount", stats.friends);
+  }, () => {}));
+  watchMyPosts(user.uid);
   offs.push(onValue(at("partner/" + user.uid), s => {
     coupleOff?.(); coupleOff = null; stats.days = stats.wins = 0; drawProfile();
     if (s.val()) coupleOff = onValue(at("couple/" + [user.uid, s.val()].sort().join("/")), c => {
       const couple = c.val() || {};
       stats.days = couple.since ? Math.max(0, Math.floor((Date.now() - new Date(couple.since + "T00:00:00")) / 864e5)) : 0;
       stats.wins = couple.wins?.[user.uid] || 0;
+      share(user.uid, "wins", stats.wins);
       drawProfile();
     }, () => {});
   }, () => {}));
