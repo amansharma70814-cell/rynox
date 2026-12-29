@@ -86,8 +86,74 @@
   nav button.alert span::after{content:"•";color:#f43f5e}
 /* === FILE KHATAM === */
 </style>
+<style>
+  html{background:#05060f}
+  #splash{position:fixed;inset:0;z-index:80;display:grid;place-content:center;text-align:center;background:#05060f;animation:bye .35s 1.1s forwards}
+  #splash b{font-size:40px;letter-spacing:10px;background:linear-gradient(90deg,#c084fc,#3ff5ff);-webkit-background-clip:text;color:transparent;animation:zoom .8s cubic-bezier(.3,1.7,.5,1) backwards}
+  #splash span{font-size:44px;animation:beat .7s .3s ease-in-out 2}
+  @keyframes bye{to{opacity:0;visibility:hidden}}
+  @keyframes zoom{from{opacity:0;transform:scale(.6)}}
+  @keyframes beat{50%{transform:scale(1.25)}}
+</style>
+<style>
+  #ttt:not(:has(#net.on)) .chatbox,#chess:not(:has(#cnet.on)) .chatbox{display:none}
+</style>
+<style>
+  #friendList .item .main{display:none}
+  #friendList .item b small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #friendList .item .side{border:0;background:none;box-shadow:none;padding:0;width:auto;height:auto;margin:0;display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none;font-size:11px;color:#8f94b8}
+  #friendList .item .side i{font-style:normal;font-weight:700;color:#05060f;background:#22c55e;border-radius:20px;min-width:20px;padding:2px 6px;text-align:center}
+  #friendList .item.unread b small{color:#fff;font-weight:700}
+  #dmName,#dmSeen{display:block}
+  #dmSeen.typing{color:#4ade80}
+  #missBtn{font-size:22px;padding:0 4px}#missBtn:disabled{opacity:.35}
+  #dmList{background-image:radial-gradient(#a855f71c 1.2px,transparent 1.3px);background-size:22px 22px}
+  #dmList p.day{width:fit-content;margin:8px auto 12px;padding:4px 12px;border-radius:12px;background:#161a36;color:#8f94b8;font-size:11px}
+  #dmList small .tick{letter-spacing:-3px;padding-right:3px}
+  #dmList small .tick.seen{color:#3ff5ff;font-weight:700}
+  #dmList div[data-react]{position:relative;margin-bottom:20px}
+  #dmList div[data-react]::after{content:attr(data-react);position:absolute;right:8px;bottom:-15px;padding:1px 7px;border-radius:14px;background:#1f2342;border:1px solid #3ff5ff44;font-size:13px}
+  #dmList div.them[data-react]::after{right:auto;left:8px}
+  #dmList div[data-miss]{font-size:19px;font-weight:700;background:linear-gradient(135deg,#db2777,#9333ea)}
+  #msgMenu{flex-wrap:wrap}
+  #reactRow{display:flex;justify-content:space-around;width:100%}
+  #reactRow button{font-size:26px;padding:4px}
+  #quick{display:flex;justify-content:space-between;margin:4px 0 0}
+  #quick button{font-size:20px;padding:2px 6px}
+  .heartfall{position:fixed;top:-40px;z-index:75;pointer-events:none;font-style:normal;animation:heartfall 2.6s ease-in forwards}
+  @keyframes heartfall{to{transform:translateY(110vh) rotate(40deg)}}
+</style>
+<style>
+  .pcard{position:relative;overflow:hidden;padding-top:62px!important}
+  .pcard>.cover{position:absolute;top:0;left:0;right:0;height:112px;margin:0;border:0;border-radius:0;display:flex;justify-content:flex-end;align-items:flex-start;padding:10px;font-size:18px}
+  .pcard>.av,.pcard>h3,.pcard>.pill,.pcard>form{position:relative}
+  .cover{height:90px;border-radius:20px;margin-bottom:12px;background-size:220% 220%;animation:shine 8s linear infinite}
+  .cover.c0{background-image:linear-gradient(120deg,#7c3aed,#0ea5e9,#f472b6,#7c3aed)}
+  .cover.c1{background-image:linear-gradient(120deg,#db2777,#f97316,#facc15,#db2777)}
+  .cover.c2{background-image:linear-gradient(120deg,#059669,#0ea5e9,#a3e635,#059669)}
+  .cover.c3{background-image:linear-gradient(120deg,#1e1b4b,#4338ca,#0f172a,#1e1b4b)}
+  .cover.c4{background-image:linear-gradient(120deg,#be123c,#7e22ce,#f43f5e,#be123c)}
+  .moodhead{display:block;color:#8f94b8;margin:14px 0 6px}
+  .moods{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+  .moods button{padding:7px 11px;border-radius:20px;border:1px solid #7dd3fc33;background:#0b0d20;font-size:12px}
+  .moods button.on{background:linear-gradient(100deg,#a855f7,#0ea5e9);border-color:transparent;font-weight:700}
+  .badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .badges div{text-align:center;padding:10px 4px;border-radius:16px;border:1px solid #fbbf2455;background:#1a1630}
+  .badges i{display:block;font-style:normal;font-size:26px}.badges small{font-size:10px;color:#e5e7eb}
+  .badges div.off{opacity:.3;filter:grayscale(1);border-color:#7dd3fc26}
+  .who .badges div.off{display:none}
+  .report{display:block;margin:22px auto 0;padding:9px 16px;border-radius:14px;border:1px solid #f43f5e77;color:#fda4af;background:none;font-size:13px}
+  #verifyBox{padding:12px;border-radius:16px;border:1px solid #fbbf2477;background:#2a210a;margin-bottom:12px;font-size:13px}
+  #verifyBox button{margin:8px 6px 0 0;padding:8px 12px}
+</style>
 </head>
 <body>
+<div id="splash"><span>💜</span><b>RYNOX</b></div>
+<script>
+  setTimeout(() => document.getElementById("splash")?.remove(), 1700);
+  // app agli baar jaldi khule
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
 <div class="logo">RYNOX</div>
 
 <section class="screen on" id="home">
@@ -216,6 +282,15 @@ function go(name) {
   window.scrollTo(0, 0);
 }
 
+// computer ki takat: easy, medium, hard
+let level = "medium";
+try { level = localStorage.getItem("rynoxLevel") || "medium"; } catch {}
+window.level = () => level;
+window.setLevel = v => {
+  level = v;
+  try { localStorage.setItem("rynoxLevel", v); } catch {}
+};
+
 const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 let cells, turn, over, timer;
 let vsComputer = true;
@@ -261,14 +336,40 @@ function play(i) {
   }
 }
 
-// Pehle jeetne ki chaal, phir rokne ki, phir center, warna random
+// Easy: zyadatar andaze se. Medium: jeet ya roko. Hard: poora soch kar (haraana namumkin)
 function computerMove() {
   const free = cells.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+  const any = list => list[Math.floor(Math.random() * list.length)];
+  if (level === "easy" && Math.random() < .7) return any(free);
+  if (level === "hard") {
+    const won = m => wins.some(w => w.every(n => cells[n] === m));
+    const value = mark => {
+      const other = mark === "O" ? "X" : "O";
+      if (won(other)) return -1 - cells.filter(v => !v).length;
+      if (cells.every(Boolean)) return 0;
+      let best = -99;
+      cells.forEach((v, i) => {
+        if (v) return;
+        cells[i] = mark;
+        best = Math.max(best, -value(other));
+        cells[i] = "";
+      });
+      return best;
+    };
+    const rated = free.map(i => {
+      cells[i] = "O";
+      const v = -value("X");
+      cells[i] = "";
+      return [i, v];
+    });
+    const top = Math.max(...rated.map(r => r[1]));
+    return any(rated.filter(r => r[1] === top))[0];
+  }
   for (const mark of ["O", "X"]) {
     const move = free.find(i => wins.some(w => w.includes(i) && w.every(n => n === i || cells[n] === mark)));
     if (move !== undefined) return move;
   }
-  return free.includes(4) ? 4 : free[Math.floor(Math.random() * free.length)];
+  return free.includes(4) ? 4 : any(free);
 }
 
 function showScore() {
@@ -410,7 +511,7 @@ async function createRoom() {
   const code = String(Math.floor(100000 + Math.random() * 900000));
   $("status").textContent = "Room ban raha hai...";
   try {
-    await set(ref(db, "rooms/" + code), { state: fresh({ X: 0, O: 0, D: 0 }) });
+    await set(ref(db, "rooms/" + code), { state: fresh({ X: 0, O: 0, D: 0 }), host: me });
     enter(code, "X");
     return code;
   } catch (e) { fail(e); }
@@ -433,9 +534,9 @@ $("join").onclick = async () => {
 </script>
 <script type="module">
 import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut }
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendEmailVerification }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getDatabase, ref, get, set, push, update, remove, onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, serverTimestamp }
+import { getDatabase, ref, get, set, push, update, remove, onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, serverTimestamp, query, limitToLast }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 
 const auth = getAuth(getApp());
@@ -484,19 +585,37 @@ function drawPickers() {
 
 function drawFriends() {
   drawPickers();
-  $("friendList").replaceChildren(...Object.entries(friends).map(([uid, f]) => {
+  const order = Object.entries(friends).sort(([a], [b]) => (lastOf(b)?.time || 0) - (lastOf(a)?.time || 0));
+  let total = 0;
+  $("friendList").replaceChildren(...order.map(([uid, f]) => {
     const row = item(f.name, "Chat", () => openChat(uid, f.name));
     Object.assign(row.dataset, { uid, name: f.name });
     row.classList.toggle("live", !!presence[uid]);
-    row.querySelector("b").appendChild(document.createElement("small")).textContent = statusText(uid);
-    row.onclick = e => { if (!e.target.closest("button")) openChat(uid, f.name); };
+    const last = lastOf(uid), n = unread(uid);
+    total += n;
+    row.querySelector("b").appendChild(document.createElement("small")).textContent =
+      last ? (last.from === uid ? "" : "Aap: ") + preview(last) : statusText(uid);
+    if (last) {
+      const side = document.createElement("span");
+      side.className = "side";
+      side.appendChild(document.createElement("small")).textContent = when(last.time || Date.now());
+      if (n) {
+        side.appendChild(document.createElement("i")).textContent = n > 9 ? "9+" : n;
+        row.classList.add("unread");
+      }
+      row.append(side);
+    }
+    row.onclick = () => openChat(uid, f.name);
     return row;
   }));
+  pending.unread = total > 0;
+  navAlert();
   if (friend && friends[friend]) {
-    $("dmName").textContent = dot(friend) + " " + friends[friend].name;
-    $("dmSeen").textContent = statusText(friend);
+    $("dmName").textContent = friends[friend].name;
+    showStatus();
   }
 }
+const navAlert = () => document.querySelector('nav [data-go="chat"]').classList.toggle("alert", !!(pending.invites || pending.requests || pending.unread));
 
 // app peeche jaye (minimize/screen band) to offline, wapas aaye to online
 let connected = false;
@@ -532,13 +651,110 @@ function watchPresence() {
       if (watching[uid]) continue;
       const a = onValue(at("status/" + uid), s => { presence[uid] = s.exists(); drawFriends(); }, () => {});
       const b = onValue(at("lastSeen/" + uid), s => { lastSeen[uid] = s.val(); drawFriends(); }, () => {});
-      watching[uid] = () => { a(); b(); };
+      const c = watchChat(uid);
+      watching[uid] = () => { a(); b(); c(); };
     }
     drawFriends();
   }, e => $("friendMsg").textContent = "Error: " + e.message));
 }
 
 const at = path => ref(db, path);
+
+/* ---------- WhatsApp jaisa: preview, unread, ticks, typing, reaction ---------- */
+const MISS = "💗 Miss you!";
+let chats = {}, seenByFriend = 0, reacts = {}, typingNow = false, typingTimer, typedAt = 0;
+const metaPath = other => "meta/" + [me.uid, other].sort().join("/");
+const chatOpen = () => friend && !document.hidden && $("chat").classList.contains("on") && !$("dmBox").classList.contains("hide");
+const preview = m => m.media ? (m.media.startsWith("data:image/") ? "📷 Photo" : "🎤 Voice message") : m.text;
+
+function watchChat(uid) {
+  const chat = chats[uid] = { list: [], read: undefined };
+  const a = onValue(query(at(chatPath(uid)), limitToLast(10)), s => {
+    chat.list = Object.values(s.val() || {}).sort((x, y) => (x.time || 0) - (y.time || 0));
+    drawFriends();
+  }, () => {});
+  const b = onValue(at(metaPath(uid) + "/read/" + me.uid), s => { chat.read = s.val() || 0; drawFriends(); }, () => {});
+  return () => { a(); b(); delete chats[uid]; };
+}
+const lastOf = uid => chats[uid]?.list.at(-1);
+const unread = uid => chats[uid]?.read === undefined || (friend === uid && chatOpen()) ? 0
+  : chats[uid].list.filter(m => m.from === uid && m.time > chats[uid].read).length;
+
+let readSent = {};
+function markRead() {
+  if (!me || !chatOpen()) return;
+  const times = [...$("dmList").querySelectorAll("div.them[data-t]")].map(b => +b.dataset.t);
+  const top = Math.max(0, ...times);
+  if (top <= (readSent[friend] || 0)) return;
+  readSent[friend] = top;
+  set(at(metaPath(friend) + "/read/" + me.uid), top).catch(() => {});
+}
+document.addEventListener("visibilitychange", markRead);
+
+function paintTicks() {
+  $("dmList").querySelectorAll("div[data-t]:not(.them) .tick").forEach(tick => {
+    const seen = +tick.parentNode.parentNode.dataset.t <= seenByFriend;
+    tick.textContent = seen ? " ✓✓" : " ✓";
+    tick.classList.toggle("seen", seen);
+  });
+}
+function paintReacts() {
+  $("dmList").querySelectorAll("div[data-key]").forEach(b => {
+    const all = Object.values(reacts[b.dataset.key] || {});
+    if (all.length) b.dataset.react = [...new Set(all)].join("") + (all.length > 1 ? " " + all.length : "");
+    else delete b.dataset.react;
+  });
+}
+function react(key, emoji) {
+  if (!me || !friend) return;
+  const mine = reacts[key]?.[me.uid];
+  set(at(metaPath(friend) + "/react/" + key + "/" + me.uid), mine === emoji ? null : emoji)
+    .catch(() => alert("Reaction ke liye Firebase me naye rules publish karo"));
+}
+// har din ke upar tareekh
+const dayWatch = new MutationObserver(drawDays);
+function drawDays() {
+  dayWatch.disconnect();
+  const list = $("dmList");
+  list.querySelectorAll("p.day").forEach(p => p.remove());
+  let last = "";
+  const today = new Date().toDateString(), yesterday = new Date(Date.now() - 864e5).toDateString();
+  list.querySelectorAll(":scope > div[data-t]").forEach(b => {
+    const d = new Date(+b.dataset.t), day = d.toDateString();
+    if (day === last) return;
+    last = day;
+    const p = document.createElement("p");
+    p.className = "day";
+    p.textContent = day === today ? "Aaj" : day === yesterday ? "Kal" : d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+    b.before(p);
+  });
+  dayWatch.observe(list, { childList: true });
+}
+dayWatch.observe($("dmList"), { childList: true });
+
+function hearts() {
+  for (let i = 0; i < 24; i++) {
+    const h = document.createElement("i");
+    h.className = "heartfall";
+    h.textContent = ["💗", "💖", "💜", "🥰"][i % 4];
+    h.style.cssText = `left:${Math.random() * 94}vw;animation-delay:${Math.random() * .8}s;font-size:${18 + Math.random() * 24}px`;
+    document.body.append(h);
+    setTimeout(() => h.remove(), 3600);
+  }
+  navigator.vibrate?.([80, 60, 80]);
+}
+
+function typing(on) {
+  if (!me || !friend || (on && Date.now() - typedAt < 2000)) return;
+  typedAt = on ? Date.now() : 0;
+  set(at(metaPath(friend) + "/typing/" + me.uid), on ? serverTimestamp() : null).catch(() => {});
+}
+function showStatus() {
+  $("dmSeen").textContent = typingNow ? "likh raha hai…" : statusText(friend);
+  $("dmSeen").classList.toggle("typing", typingNow);
+}
+
+window.myUid = () => auth.currentUser.uid;
 window.dmPath = () => me && friend ? chatPath(friend) : null;
 const chatPath = other => "dms/" + [me.uid, other].sort().join("/");
 const show = id => ["authBox", "friendsBox", "dmBox"].forEach(x => $(x).classList.toggle("hide", x !== id));
@@ -562,7 +778,7 @@ function list(path, box, build) {
     $(box).replaceChildren(...entries.map(([uid, data]) => build(uid, data)));
     if (box in pending) {
       pending[box] = entries.length > 0;
-      document.querySelector('nav [data-go="chat"]').classList.toggle("alert", pending.invites || pending.requests);
+      navAlert();
     }
   }, e => $("friendMsg").textContent = "Error: " + e.message));
 }
@@ -626,7 +842,7 @@ onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   stops = [];
   Object.values(watching).forEach(stop => stop());
-  watching = {}; friends = {}; presence = {}; lastSeen = {};
+  watching = {}; friends = {}; presence = {}; lastSeen = {}; chats = {}; readSent = {}; pending.unread = false;
   drawPickers();
   if (stopDm) stopDm();
   stopDm = me = friend = null;
@@ -641,8 +857,9 @@ function openChat(uid, name) {
   if (stopDm) stopDm();
   friend = uid;
   $("dmBox").dataset.uid = uid;
-  $("dmName").textContent = dot(uid) + " " + name;
-  $("dmSeen").textContent = statusText(uid);
+  $("dmName").textContent = name;
+  typingNow = false; clearTimeout(typingTimer); seenByFriend = 0; reacts = {};
+  showStatus();
   setReply(""); closeMenu(); cancelEdit();
   $("dmList").replaceChildren();
   show("dmBox");
@@ -656,28 +873,60 @@ function openChat(uid, name) {
     else if (media?.startsWith("data:audio/") || media?.startsWith("data:video/"))
       Object.assign(bubble.appendChild(document.createElement("audio")), { controls: true, src: media });
     else bubble.append(text);
-    bubble.appendChild(document.createElement("small")).textContent = (edited ? "edited · " : "") + when(time || Date.now());
+    const info = bubble.appendChild(document.createElement("small"));
+    info.textContent = (edited ? "edited · " : "") + new Date(time || Date.now()).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+    if (from === me.uid) info.appendChild(document.createElement("span")).className = "tick";
     bubble.className = from !== me.uid ? "them" : "";
+    Object.assign(bubble.dataset, { key, t: time || Date.now() });
+    if (text === MISS) bubble.dataset.miss = "1";
+    let tapped = 0;
     bubble.onclick = () => {
+      if (Date.now() - tapped < 320) { // do baar tap = dil
+        closeMenu();
+        return react(key, "❤️");
+      }
+      tapped = Date.now();
       picked = { key, text, path: chatPath(uid) + "/" + key };
       $("mEdit").classList.toggle("hide", from !== me.uid || !!media);
       $("mDelete").classList.toggle("hide", from !== me.uid);
       $("msgMenu").classList.remove("hide");
     };
   };
-  const path = at(chatPath(uid));
+  const path = query(at(chatPath(uid)), limitToLast(200));
   const fail = e => $("dmList").textContent = "Error: " + e.message;
+  const opened = Date.now();
+  let firstTyping = true;
   const offs = [
-    onChildAdded(path, snap => { fill(snap.key, snap.val()); $("dmList").scrollTop = $("dmList").scrollHeight; }, fail),
-    onChildChanged(path, snap => fill(snap.key, snap.val()), fail),
+    onChildAdded(path, snap => {
+      const m = snap.val();
+      fill(snap.key, m);
+      // purana message wapas aaye to sabse upar
+      const before = +bubbles[snap.key].dataset.t, top = $("dmList").querySelector("div[data-t]");
+      if (top && before < +top.dataset.t) top.before(bubbles[snap.key]);
+      else $("dmList").scrollTop = $("dmList").scrollHeight;
+      if (m.text === MISS && m.from !== me.uid && Date.now() - opened > 1500) hearts();
+      if (m.from === uid) { typingNow = false; showStatus(); }
+      paintTicks(); paintReacts(); markRead();
+    }, fail),
+    onChildChanged(path, snap => { fill(snap.key, snap.val()); paintTicks(); paintReacts(); markRead(); }, fail),
     onChildRemoved(path, snap => {
       bubbles[snap.key]?.remove();
       delete bubbles[snap.key];
       if (picked?.key === snap.key) closeMenu();
       if (editing?.endsWith("/" + snap.key)) { cancelEdit(); setReply(""); }
-    }, fail)
+    }, fail),
+    onValue(at(metaPath(uid) + "/read/" + uid), s => { seenByFriend = s.val() || 0; paintTicks(); }, () => {}),
+    onValue(at(metaPath(uid) + "/react"), s => { reacts = s.val() || {}; paintReacts(); }, () => {}),
+    onValue(at(metaPath(uid) + "/typing/" + uid), s => {
+      if (firstTyping) return firstTyping = false;
+      typingNow = s.exists();
+      showStatus();
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => { typingNow = false; showStatus(); }, 4000);
+    }, () => {})
   ];
   stopDm = () => offs.forEach(off => off());
+  drawFriends();
 }
 
 const authError = e => $("authMsg").textContent = "Nahi hua: " + e.code;
@@ -690,7 +939,8 @@ $("signup").onclick = () => {
   newName = $("uname").value.trim();
   if (!newName) return $("authMsg").textContent = "Naam likho";
   wait();
-  createUserWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value).catch(authError);
+  createUserWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value)
+    .then(c => sendEmailVerification(c.user).catch(() => {})).catch(authError);
 };
 $("logout").onclick = async () => {
   if (online) online.leave();
@@ -698,11 +948,12 @@ $("logout").onclick = async () => {
   myConn = null; connected = false;
   signOut(auth);
 };
-$("dmBack").onclick = () => show("friendsBox");
+$("dmBack").onclick = () => { typing(false); show("friendsBox"); drawFriends(); };
 
 $("addFriend").onclick = async () => {
   const id = $("friendId").value.trim().toUpperCase();
   if (!/^[A-Z0-9]{8}$/.test(id)) return $("friendMsg").textContent = "8 akshar ki ID dalo";
+  if (!auth.currentUser.emailVerified) return $("friendMsg").textContent = "Pehle upar se apna email verify karo 📧";
   try {
     const uid = (await get(at("ids/" + id))).val();
     if (!uid || uid === me.uid) return $("friendMsg").textContent = "Ye ID sahi nahi";
@@ -724,8 +975,35 @@ $("dmForm").onsubmit = e => {
   push(at(chatPath(friend)), { from: me.uid, text, time: serverTimestamp(), ...(replyTo && { reply: replyTo }) })
     .catch(err => $("dmList").textContent = "Error: " + err.message);
   window.notify?.(friend);
+  typing(false);
   $("dmMsg").value = "";
   setReply("");
+};
+$("dmMsg").addEventListener("input", () => typing(!!$("dmMsg").value));
+
+// header me "miss you", neeche jhatpat emoji, message menu me reaction
+$("dmName").parentNode.insertAdjacentHTML("afterend", `<button type="button" id="missBtn" aria-label="Miss you">💗</button>`);
+$("missBtn").onclick = () => {
+  if (!friend || $("missBtn").disabled) return;
+  $("missBtn").disabled = true;
+  setTimeout(() => $("missBtn").disabled = false, 5000);
+  push(at(chatPath(friend)), { from: me.uid, text: MISS, time: serverTimestamp() })
+    .catch(err => alert("Nahi gaya: " + err.message));
+  window.notify?.(friend);
+  hearts();
+};
+$("dmForm").insertAdjacentHTML("beforebegin", `<div id="quick">${["❤️", "😂", "😘", "🥺", "😍", "👍", "😭", "🔥"].map(e => `<button type="button">${e}</button>`).join("")}</div>`);
+$("quick").onclick = e => {
+  if (e.target.tagName !== "BUTTON") return;
+  $("dmMsg").value += e.target.textContent;
+  $("dmMsg").focus();
+  typing(true);
+};
+$("msgMenu").insertAdjacentHTML("afterbegin", `<div id="reactRow">${["❤️", "😂", "😮", "😢", "😡", "👍"].map(e => `<button type="button">${e}</button>`).join("")}</div>`);
+$("reactRow").onclick = e => {
+  if (e.target.tagName !== "BUTTON" || !picked) return;
+  react(picked.key, e.target.textContent);
+  closeMenu();
 };
 $("replyCancel").onclick = () => { cancelEdit(); setReply(""); };
 $("mClose").onclick = closeMenu;
@@ -854,12 +1132,75 @@ function move(m) {
   }
   render();
   if (net) net.save();
-  if (mode === "cpu" && game.turn() === "b" && !game.isGameOver()) timer = setTimeout(() => move(think()), 400);
+  if (mode === "cpu" && game.turn() === "b" && !game.isGameOver()) timer = setTimeout(() => move(computerChess()), 400);
 }
 
 // Simple computer: apni chaal aur aapka jawab dekhta hai
 function material() {
   return game.board().flat().reduce((sum, p) => p ? sum + (p.color === "b" ? 1 : -1) * VALUE[p.type] : sum, 0);
+}
+// Hard ke liye gehri soch: aage 4 chaal tak (time limit ke andar)
+const WORTH = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+function value() { // jiski baari hai uske hisaab se
+  let s = 0;
+  for (let i = 0; i < 120; i++) {
+    if (i & 0x88) { i += 7; continue; }
+    const p = game._board[i];
+    if (!p) continue;
+    const row = i >> 4, col = i & 15, mid = 6 - Math.abs(col - 3.5) - Math.abs(row - 3.5), ahead = p.color === "w" ? 6 - row : row - 1;
+    const v = WORTH[p.type] + (p.type === "n" || p.type === "b" ? mid * 8 : p.type === "p" ? ahead * 6 + (mid > 3 ? 12 : 0) : p.type === "q" ? mid * 2 : p.type === "k" ? -mid * 6 : 0);
+    s += p.color === game.turn() ? v : -v;
+  }
+  return s;
+}
+function search(depth, a, b, end) {
+  if (Date.now() > end) throw "time";
+  const quiet = depth <= 0;
+  if (quiet) {
+    const v = value();
+    if (v >= b || depth <= -3) return v;
+    a = Math.max(a, v);
+  }
+  let moves = game._moves();
+  if (!moves.length) return game.isCheck() ? -100000 - depth : 0;
+  if (quiet) moves = moves.filter(m => m.captured);
+  const first = m => m.captured ? 10 * WORTH[m.captured] - WORTH[m.piece] : -10000;
+  moves.sort((x, y) => first(y) - first(x));
+  for (const m of moves) {
+    game._makeMove(m);
+    let s;
+    try { s = -search(depth - 1, -b, -a, end); } finally { game._undoMove(); }
+    if (s >= b) return s;
+    if (s > a) a = s;
+  }
+  return a;
+}
+function deepThink() {
+  const end = Date.now() + 2000;
+  let list = game.moves(), best = list[0];
+  try {
+    for (let depth = 1; depth <= 4; depth++) {
+      let top = -Infinity, choice = best;
+      for (const m of list) {
+        game.move(m);
+        let s;
+        try { s = game.isDraw() ? 0 : -search(depth - 1, -Infinity, -top, end); } finally { game.undo(); }
+        if (s > top) { top = s; choice = m; }
+      }
+      best = choice;
+      list = [best, ...list.filter(m => m !== best)];
+    }
+  } catch (e) { if (e !== "time") return think(); }
+  return best;
+}
+function computerChess() {
+  const all = game.moves();
+  if (window.level() === "easy") {
+    const takes = all.filter(m => m.includes("x"));
+    const list = takes.length && Math.random() < .35 ? takes : all;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+  return window.level() === "hard" && game._moves ? deepThink() : think();
 }
 function think() {
   let best = -Infinity, picks = [];
@@ -953,7 +1294,7 @@ async function createChess() {
     const fb = await firebase();
     const code = String(Math.floor(100000 + Math.random() * 900000));
     reset();
-    await fb.set(fb.ref(fb.database, "rooms/" + code), { chess: "-" });
+    await fb.set(fb.ref(fb.database, "rooms/" + code), { chess: "-", host: window.myUid() });
     enter(fb, code, "w");
     return code;
   } catch (e) { say("Error: " + e.message); }
@@ -1120,7 +1461,7 @@ async function createWatch() {
     await firebase();
     if (room) return room.code; // pehle se room me ho to usi me bulao
     const code = String(Math.floor(100000 + Math.random() * 900000));
-    await fb.set(fb.ref(fb.database, "rooms/" + code), { watch: { v: "", playing: false, t: 0, ts: fb.serverTimestamp() } });
+    await fb.set(fb.ref(fb.database, "rooms/" + code), { watch: { v: "", playing: false, t: 0, ts: fb.serverTimestamp() }, host: window.myUid() });
     enter(code);
     return code;
   } catch (e) { fail(e); }
@@ -1524,7 +1865,7 @@ function drive(car, dt, t, mineCar, color) {
   if (car.done) { car.speed = 0; return; }
   car.slow = Math.max(0, car.slow - dt);
   car.boost = Math.max(0, car.boost - dt);
-  const target = SPEED * (car.slow > 0 ? 0.35 : car.boost > 0 ? 1.6 : 1);
+  const target = SPEED * (car.pace || 1) * (car.slow > 0 ? 0.35 : car.boost > 0 ? 1.6 : 1);
   car.speed += (target - car.speed) * Math.min(1, dt * 5);
   car.dist += car.speed * dt;
   for (const rock of rocks) {
@@ -1544,11 +1885,18 @@ function drive(car, dt, t, mineCar, color) {
   if (car.dist >= GOAL) { car.done = t; if (mineCar !== null) window.sfx?.("win"); }
 }
 
+// raftaar, kitna jaldi bachta hai, nitro kitna jaldi
+const RIVAL = { easy: [.86, 1.6, .25], medium: [.97, 5, 1], hard: [1.04, 40, 4] };
 function computer(car, dt) {
-  const ahead = rocks.find(r => r.at > car.dist + 20 && r.at - car.dist < 110);
-  // kabhi-kabhi chook jata hai, taaki aap jeet sako
-  if (ahead && ahead.lane === car.lane && Math.random() < dt * 5) car.lane = car.lane === 1 ? (Math.random() < .5 ? 0 : 2) : 1;
-  if (car.nitro >= 1 && Math.random() < dt) boost(1);
+  const [pace, dodge, nitro] = RIVAL[window.level()];
+  car.pace = pace;
+  const ahead = rocks.find(r => r.at > car.dist + 20 && r.at - car.dist < 110 && r.lane === car.lane);
+  // Easy/Medium kabhi-kabhi chook jate hain, taaki aap jeet sako
+  if (ahead && Math.random() < dt * dodge) {
+    const open = (car.lane === 1 ? [0, 2] : [1]).filter(l => !rocks.some(r => r.lane === l && r.at > car.dist && r.at - car.dist < 110));
+    car.lane = open.length ? open[Math.floor(Math.random() * open.length)] : car.lane === 1 ? 0 : 1;
+  }
+  if (car.nitro >= 1 && Math.random() < dt * nitro) boost(1);
 }
 
 function boost(i) {
@@ -1686,7 +2034,7 @@ async function createRace() {
   try {
     const fb = await firebase();
     const code = String(Math.floor(100000 + Math.random() * 900000));
-    await fb.set(fb.ref(fb.database, "rooms/" + code), { race: { seed: 1 } });
+    await fb.set(fb.ref(fb.database, "rooms/" + code), { race: { seed: 1 }, host: window.myUid() });
     net?.stop();
     enter(fb, code, "host");
     return code;
@@ -1900,7 +2248,7 @@ async function createDraw() {
   try {
     const fb = await firebase();
     const code = String(Math.floor(100000 + Math.random() * 900000));
-    await fb.set(fb.ref(fb.database, "rooms/" + code), { paint: true });
+    await fb.set(fb.ref(fb.database, "rooms/" + code), { paint: true, host: window.myUid() });
     enter(fb, code);
     return code;
   } catch (e) { say("Error: " + e.message); }
@@ -1953,6 +2301,7 @@ const at = path => ref(db, path);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const AVATARS = ["👦", "👧", "🧔", "👩", "🦊", "🐼", "🐰", "🐯"];
 let me = null, friends = {}, partner = null, profiles = {}, couple = {}, stops = [], coupleStops = [];
+let loaded = {};
 
 document.head.insertAdjacentHTML("beforeend", `<style>
   #coupleCard{margin:14px 0;padding:18px;border-radius:24px;text-align:center;border:1px solid #f472b655;background:linear-gradient(150deg,#2a1440,#15122a)}
@@ -1983,6 +2332,7 @@ function drawCouple() {
   const card = q("coupleCard");
   card.replaceChildren();
   if (!me) return card.append(el("p", "💑 Couple profile ke liye Chat tab me login karo"));
+  if (!loaded.friends || !loaded.partner) return card.append(el("p", "💑 Load ho raha hai…"));
 
   if (!partner || !friends[partner]) {
     card.append(el("b", "💑 Apna partner chuno"));
@@ -2063,13 +2413,13 @@ window.reportWin = key => {
 onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   coupleStops.forEach(stop => stop());
-  stops = []; coupleStops = []; me = user; partner = null; friends = {}; profiles = {}; couple = {};
+  stops = []; coupleStops = []; me = user; partner = null; friends = {}; profiles = {}; couple = {}; loaded = {};
   drawCouple();
   if (!user) return;
   stops = [
-    onValue(at("friends/" + user.uid), s => { friends = s.val() || {}; drawCouple(); }, fail),
+    onValue(at("friends/" + user.uid), s => { friends = s.val() || {}; loaded.friends = true; drawCouple(); }, fail),
     onValue(at("users/" + user.uid), s => { profiles[user.uid] = s.val(); drawCouple(); }, fail),
-    onValue(at("partner/" + user.uid), s => { partner = s.val(); listenCouple(); }, fail)
+    onValue(at("partner/" + user.uid), s => { partner = s.val(); loaded.partner = true; listenCouple(); }, fail)
   ];
 });
 
@@ -2088,7 +2438,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .side{flex:1;max-width:150px;padding:12px 6px;border-radius:24px;border:1px solid #ffffff22;background:linear-gradient(160deg,#1b1f45,#0b0d1f);transition:transform .3s,box-shadow .3s}
   .side small{display:block;color:#aab0d6}.side b{font-size:24px;color:#3ff5ff}
   .hand{display:block;font-size:74px;line-height:1.35}.hand i{display:block;font-style:normal}
-  .left .hand i{transform:rotate(90deg)}.right .hand i{transform:rotate(-90deg) scaleX(-1)}
+  .right .hand i{transform:scaleX(-1)}
   .hand.shake{animation:shake3 1.45s ease-in-out backwards}
   @keyframes shake3{0%,33%,66%,100%{transform:translateY(0)}16%,50%,83%{transform:translateY(-26px)}}
   .side.winner{transform:scale(1.07);border-color:#22c55e;box-shadow:0 0 26px #22c55eaa}
@@ -2216,7 +2566,7 @@ async function createMini(type) {
   if (!me) return say("Pehle Chat tab me login karo");
   const code = String(Math.floor(100000 + Math.random() * 900000));
   try {
-    await set(at("rooms/" + code), { mini: type, round: 0 });
+    await set(at("rooms/" + code), { mini: type, round: 0, host: me.uid });
     kind = type;
     enter(code);
     return code;
@@ -2459,7 +2809,50 @@ function line(g) {
   return null;
 }
 const free = g => [0, 1, 2, 3, 4, 5, 6].filter(c => g[c] === null);
+// Hard: aage 6 chaal tak sochta hai
+function fourScore(g, p) {
+  let s = 0;
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++)
+    for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      const y = r + dr * 3, x = c + dc * 3;
+      if (y > 5 || x < 0 || x > 6) continue;
+      let mine = 0, theirs = 0;
+      for (let k = 0; k < 4; k++) {
+        const v = g[(r + dr * k) * 7 + c + dc * k];
+        if (v === p) mine++; else if (v !== null) theirs++;
+      }
+      if (!theirs) s += [0, 1, 6, 40, 0][mine];
+      if (!mine) s -= [0, 1, 6, 50, 0][theirs];
+    }
+  for (let r = 0; r < 6; r++) if (g[r * 7 + 3] !== null) s += g[r * 7 + 3] === p ? 4 : -4;
+  return s;
+}
+function deepColumn(moves, starter) {
+  const rank = [3, 2, 4, 1, 5, 0, 6];
+  const look = (m, depth, a, b) => {
+    const g = grid(m, starter), p = (m.length + starter) % 2;
+    if (line(g)) return -100000 - depth; // pichhli chaal jeet gayi
+    const open = rank.filter(c => g[c] === null);
+    if (!open.length) return 0;
+    if (!depth) return fourScore(g, p);
+    for (const c of open) {
+      const s = -look(m + c, depth - 1, -b, -a);
+      if (s >= b) return s;
+      if (s > a) a = s;
+    }
+    return a;
+  };
+  const g = grid(moves, starter);
+  let top = -Infinity, best = 3;
+  for (const c of rank.filter(c => g[c] === null)) {
+    const s = -look(moves + c, 5, -Infinity, -top);
+    if (s > top) { top = s; best = c; }
+  }
+  return best;
+}
 function cpuColumn(moves, starter) {
+  if (window.level() === "easy" && Math.random() < .6) return pick(free(grid(moves, starter)));
+  if (window.level() === "hard") return deepColumn(moves, starter);
   const open = free(grid(moves, starter)), turn = (moves.length + starter) % 2;
   const wins = (m, s) => !!line(grid(m, s));
   const mine = open.find(c => wins(moves + c, starter));
@@ -2553,7 +2946,9 @@ function cpuToken(d) {
     return (to === 56 ? 100 : 0) + cut * 80 + (from < 0 ? 50 : 0) + (to > 50 && from <= 50 ? 30 : 0)
       + (to <= 50 && SAFE.includes(square(1, to)) ? 20 : 0) - (danger(to) ? 35 : 0) + (danger(from) ? 25 : 0) + to / 10;
   };
-  return movable(d, d.die).sort((a, b) => score(b) - score(a))[0];
+  const list = movable(d, d.die);
+  if (window.level() === "easy" || (window.level() === "medium" && Math.random() < .35)) return pick(list);
+  return list.sort((a, b) => score(b) - score(a))[0];
 }
 
 function boardSvg(d, can) {
@@ -2854,6 +3249,7 @@ function setMode(m) {
 function open(type) {
   leave();
   kind = type;
+  q("gmodes").dataset.kind = type;
   go("party");
   document.body.classList.add("playing");
   setMode("cpu");
@@ -3024,7 +3420,7 @@ q("dmBack").addEventListener("click", () => q("friendMenu").classList.add("hide"
 async function unfriendPaths(other) {
   const paths = {
     ["friends/" + uid() + "/" + other]: null, ["friends/" + other + "/" + uid()]: null,
-    ["dms/" + pair(other)]: null, ["couple/" + pair(other)]: null
+    ["dms/" + pair(other)]: null, ["couple/" + pair(other)]: null, ["meta/" + pair(other)]: null
   };
   if (await read("partner/" + uid()) === other) paths["partner/" + uid()] = null;
   return paths;
@@ -3250,9 +3646,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   @keyframes shine{to{background-position:200% 0}}
   h2{font-weight:700}
   .screen.on{animation:none}
-  .screen.on>*{animation:rise .5s cubic-bezier(.2,.9,.3,1.2) backwards}
-  .screen.on>:nth-child(2){animation-delay:.06s}.screen.on>:nth-child(3){animation-delay:.12s}.screen.on>:nth-child(n+4){animation-delay:.18s}
-  @keyframes rise{from{opacity:0;transform:translateY(22px) scale(.97)}}
+  .screen.on>*{animation:rise .2s ease-out backwards}
+  @keyframes rise{from{opacity:.4;transform:translateY(8px)}}
   button{transition:transform .18s cubic-bezier(.3,1.8,.5,1),box-shadow .25s,filter .2s}
   button:active{transform:scale(.92);filter:brightness(1.25)}
   .main{position:relative;overflow:hidden;background:linear-gradient(100deg,#a855f7,#6d28d9 55%,#0ea5e9);box-shadow:0 0 18px #a855f766}
@@ -3339,9 +3734,6 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .faces{display:flex;justify-content:center;align-items:center;gap:12px}.faces .av{width:72px;height:72px;font-size:26px}
   #logout{display:block;width:100%;margin-top:6px;background:none;border:1px solid #f43f5e88;box-shadow:none;color:#fda4af}
 
-  #splash{position:fixed;inset:0;z-index:80;display:grid;place-content:center;text-align:center;background:#05060f;animation:bye .5s 1.3s forwards}
-  #splash b{font-size:40px;letter-spacing:10px;background:linear-gradient(90deg,#c084fc,#3ff5ff);-webkit-background-clip:text;color:transparent;animation:zoom .8s cubic-bezier(.3,1.7,.5,1) backwards}
-  #splash span{font-size:44px;animation:beat .7s .3s ease-in-out 2}
   @keyframes zoom{from{opacity:0;transform:scale(.4);letter-spacing:30px}}
   @keyframes beat{50%{transform:scale(1.35)}}
   @keyframes bye{to{opacity:0;visibility:hidden}}
@@ -3349,8 +3741,6 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 </style>`);
 
 /* splash, nav icons, tap ripple */
-document.body.insertAdjacentHTML("beforeend", `<div id="splash"><span>💜</span><b>RYNOX</b></div>`);
-setTimeout(() => q("splash")?.remove(), 1900);
 document.querySelectorAll("nav button").forEach(b => b.querySelector("span").innerHTML = svg(ICONS[b.dataset.go]));
 document.addEventListener("pointerdown", e => {
   if (!e.target.closest("button,.item")) return;
@@ -3465,7 +3855,12 @@ function header() {
   const uid = q("dmBox").dataset.uid, head = q("dmName").parentNode;
   if (!uid) return;
   const old = head.parentNode.querySelector(".av");
-  if (old?.dataset.uid !== uid) { old?.remove(); head.before(avatar(uid)); }
+  if (old?.dataset.uid !== uid) {
+    old?.remove();
+    const av = avatar(uid);
+    av.onclick = () => friendPage(uid, q("dmName").textContent);
+    head.before(av);
+  }
   q("dmName").title = people[uid]?.bio || "";
 }
 new MutationObserver(() => {
@@ -3510,6 +3905,9 @@ function drawProfile() {
   if (document.activeElement?.id === "bioText") return; // likhte waqt dobara mat banao
 
   const card = el("div", "pcard"), av = avatar(user.uid, p.name);
+  const cover = el("button", "cover c" + ((p.cover || 0) % COVERS), "🎨");
+  cover.type = "button"; cover.setAttribute("aria-label", "Cover ka rang badlo");
+  cover.onclick = () => set(at("users/" + user.uid + "/cover"), ((p.cover || 0) + 1) % COVERS).catch(failed);
   av.style.margin = "0 auto 12px";
   const cam = el("label", "cam", "📷"), pick = el("input", "hide");
   pick.type = "file"; pick.accept = "image/*"; pick.id = "photoPick";
@@ -3527,7 +3925,14 @@ function drawProfile() {
     e.preventDefault(); input.blur();
     set(at("users/" + user.uid + "/bio"), input.value.trim()).catch(failed);
   };
-  card.append(av, el("h3", "", p.name || ""), id, form);
+  const moods = el("div", "moods");
+  for (const m of MOODS) {
+    const b = el("button", p.mood === m ? "on" : "", m);
+    b.type = "button";
+    b.onclick = () => set(at("users/" + user.uid + "/mood"), p.mood === m ? "" : m).catch(failed);
+    moods.append(b);
+  }
+  card.append(cover, av, el("h3", "", p.name || ""), id, form, el("small", "moodhead", "Aaj ka mood"), moods);
 
   const row = el("div", "stats");
   for (const [n, label] of [[stats.friends, "FRIENDS"], [stats.days, "DIN SAATH"], [stats.wins, "WINS"]]) {
@@ -3536,7 +3941,19 @@ function drawProfile() {
     if (label === "FRIENDS") { s.classList.add("tap"); s.setAttribute("role", "button"); s.onclick = friendsPage; }
     row.append(s);
   }
-  box.replaceChildren(card, row);
+  box.replaceChildren(card, row, badges(stats.friends, stats.wins, stats.days));
+}
+const COVERS = 5;
+const MOODS = ["🥰 Khush", "😘 Yaad aa rahi", "😴 Neend", "📚 Busy", "🎮 Khelna hai", "😔 Udaas", "😤 Gussa"];
+function badges(friends, wins, days) {
+  const box = el("div", "badges");
+  for (const [got, icon, label] of [[friends >= 1, "🤝", "Pehla dost"], [friends >= 5, "🌟", "5 dost"], [wins >= 1, "🏆", "Pehli jeet"],
+    [wins >= 10, "👑", "Champion"], [days >= 30, "💞", "30 din saath"], [days >= 365, "💍", "1 saal saath"]]) {
+    const b = el("div", got ? "" : "off");
+    b.append(el("i", "", icon), el("small", "", label));
+    box.append(b);
+  }
+  return box;
 }
 
 /* ---------- friends list, dost ki profile aur photos (Instagram jaisa) ---------- */
@@ -3640,6 +4057,7 @@ function friendPage(uid, name) {
   } else {
     const add = el("button", "main", "➕ Friend request bhejo");
     add.onclick = () => {
+      if (!auth.currentUser.emailVerified) return add.textContent = "Pehle email verify karo 📧";
       add.disabled = true;
       set(at("requests/" + uid + "/" + mine), { name: people[mine]?.name || "Dost" })
         .then(() => add.textContent = "Request bhej di ✅")
@@ -3647,13 +4065,20 @@ function friendPage(uid, name) {
     };
     acts.append(add);
   }
-  view.box.append(top, who, acts, posts);
+  const cover = el("div", "cover c0");
+  const flag = el("button", "report", "🚩 Report karo");
+  flag.type = "button";
+  flag.onclick = () => window.reportUser(uid);
+  view.box.append(cover, top, who, acts, posts, flag);
 
   off.push(onValue(at("users/" + uid), s => {
     const p = s.val() || {};
     nFriends.textContent = p.friendCount ?? "–";
     nWins.textContent = p.wins ?? 0;
-    who.replaceChildren(el("b", "", p.name || name), el("p", "", p.bio || "Bio abhi nahi likha"), el("small", "", p.id ? "ID: " + p.id : ""));
+    cover.className = "cover c" + ((p.cover || 0) % COVERS);
+    who.replaceChildren(el("b", "", p.name || name), el("p", "", p.bio || "Bio abhi nahi likha"),
+      ...(p.mood ? [el("span", "pill", p.mood)] : []), el("small", "", p.id ? " ID: " + p.id : ""),
+      badges(p.friendCount || 0, p.wins || 0, 0));
   }, () => {}));
   const locked = () => posts.replaceChildren(el("p", "", "🔒 Photos sirf unke dost dekh sakte hain"));
   if (!row) return locked();
@@ -4104,6 +4529,90 @@ q("games").appendChild(card);
 window.openGuess = () => { open(); setMode("net"); };
 window.createGuess = create;
 window.joinGuess = join;
+</script>
+<script type="module">
+/* ---------- Computer ka level: Easy / Medium / Hard ---------- */
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .levels{display:flex;gap:6px;justify-content:center;margin:8px 0}
+  .levels button{flex:1;max-width:110px;padding:8px 4px;border-radius:30px;border:1px solid #7dd3fc33;background:#0b0d20;color:#cbd5e1;font-size:13px}
+  .levels button.on{color:#05060f;font-weight:700;border-color:transparent}
+  .levels [data-l=easy].on{background:#4ade80}.levels [data-l=medium].on{background:#fbbf24}.levels [data-l=hard].on{background:#fb7185}
+</style>`);
+const q = id => document.getElementById(id);
+const names = { easy: "🙂 Easy", medium: "😎 Medium", hard: "🔥 Hard" };
+const bars = [];
+function paint() {
+  for (const [bar, button, allowed] of bars) {
+    bar.classList.toggle("hide", !(button.classList.contains("on") && allowed()));
+    bar.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.l === window.level()));
+  }
+}
+function add(screen, button, restart, allowed = () => true) {
+  if (!button) return;
+  const bar = Object.assign(document.createElement("div"), { className: "levels" });
+  for (const [id, name] of Object.entries(names)) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: name });
+    b.dataset.l = id;
+    b.onclick = () => { window.setLevel(id); paint(); restart(); };
+    bar.append(b);
+  }
+  button.parentElement.after(bar);
+  bars.push([bar, button, allowed]);
+  new MutationObserver(paint).observe(screen, { subtree: true, attributes: true, attributeFilter: ["class", "data-kind"] });
+}
+const party = document.querySelector('#gmodes [data-m="cpu"]');
+add(q("ttt"), q("cpu"), () => q("cpu").click());
+add(q("chess"), q("ccpu"), () => q("ccpu").click());
+add(q("race"), q("rcpu"), () => q("rcpu").click());
+add(q("party"), party, () => party.click(), () => ["four", "ludo"].includes(q("gmodes").dataset.kind));
+paint();
+</script>
+<script type="module">
+/* ---------- Suraksha: email verify aur report ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, set, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const q = id => document.getElementById(id);
+const auth = getAuth(getApp()), db = getDatabase(getApp());
+
+q("friendsBox").insertAdjacentHTML("afterbegin", `<div id="verifyBox" class="hide">
+  <b>📧 Email verify karo</b><br><span id="verifyMsg">Nayi friend request bhejne ke liye zaroori hai. Purane dost ki chat waise hi chalegi.</span><br>
+  <button type="button" class="main" id="verifySend">Link bhejo</button><button type="button" class="main" id="verifyDone">Maine verify kar liya</button>
+</div>`);
+const note = text => q("verifyMsg").textContent = text;
+
+// link dabane ke baad Firebase se taaza jankari lo
+async function refresh() {
+  const user = auth.currentUser;
+  if (!user || user.emailVerified) return q("verifyBox").classList.add("hide");
+  await user.reload();
+  if (auth.currentUser.emailVerified) await auth.currentUser.getIdToken(true);
+  q("verifyBox").classList.toggle("hide", auth.currentUser.emailVerified);
+}
+onAuthStateChanged(auth, user => {
+  q("verifyBox").classList.toggle("hide", !user || user.emailVerified);
+  if (user && !user.emailVerified) refresh().catch(() => {});
+});
+document.addEventListener("visibilitychange", () => !document.hidden && refresh().catch(() => {}));
+q("verifySend").onclick = () => sendEmailVerification(auth.currentUser)
+  .then(() => note("Link bhej diya: " + auth.currentUser.email + " — Spam folder bhi dekho."))
+  .catch(e => note(e.code === "auth/too-many-requests" ? "Thodi der baad dobara bhejo" : "Nahi gaya: " + e.message));
+q("verifyDone").onclick = () => refresh()
+  .then(() => auth.currentUser.emailVerified || note("Abhi verify nahi hua. Email me aaya link dabao."))
+  .catch(e => note("Error: " + e.message));
+
+window.reportUser = async uid => {
+  if (!auth.currentUser || !uid) return;
+  const reason = prompt("Kyo report kar rahe ho? (fake account, gaali, tang karna...)")?.trim();
+  if (!reason) return;
+  try {
+    await set(ref(db, "reports/" + uid + "/" + auth.currentUser.uid), { reason: reason.slice(0, 200), t: serverTimestamp() });
+    alert("Report mil gayi ✅ Chaho to Block bhi kar do.");
+  } catch (e) { alert("Report nahi gayi: Firebase me naye rules publish karo"); }
+};
+q("friendMenu").insertAdjacentHTML("beforeend", `<button type="button" id="reportFriend">🚩 Report</button>`);
+q("reportFriend").onclick = () => window.reportUser(q("dmBox").dataset.uid);
 </script>
 </body>
 </html>
