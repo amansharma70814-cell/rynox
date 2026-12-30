@@ -891,13 +891,14 @@ function openChat(uid, name) {
   show("dmBox");
   const bubbles = {};
   const fill = (key, message) => {
-    const { text, from, time, reply, edited, media } = message;
+    const { text, from, time, reply, edited, media, video } = message;
     const bubble = bubbles[key] ||= $("dmList").appendChild(document.createElement("div"));
     bubble.replaceChildren();
     if (reply) bubble.appendChild(document.createElement("em")).textContent = reply;
     if (media?.startsWith("data:image/")) bubble.appendChild(document.createElement("img")).src = media;
     else if (media?.startsWith("data:audio/") || media?.startsWith("data:video/"))
       Object.assign(bubble.appendChild(document.createElement("audio")), { controls: true, src: media });
+    else if (video && window.videoBubble) window.videoBubble(bubble, message);
     else bubble.append(text);
     const info = bubble.appendChild(document.createElement("small"));
     info.textContent = (edited ? "edited · " : "") + new Date(time || Date.now()).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -906,14 +907,15 @@ function openChat(uid, name) {
     Object.assign(bubble.dataset, { key, t: time || Date.now() });
     if (text === MISS) bubble.dataset.miss = "1";
     let tapped = 0;
-    bubble.onclick = () => {
+    bubble.onclick = e => {
+      if (e.target.tagName === "VIDEO") return;
       if (Date.now() - tapped < 320) { // do baar tap = dil
         closeMenu();
         return react(key, "❤️");
       }
       tapped = Date.now();
-      picked = { key, text, path: chatPath(uid) + "/" + key };
-      $("mEdit").classList.toggle("hide", from !== me.uid || !!media);
+      picked = { key, text, path: chatPath(uid) + "/" + key, message };
+      $("mEdit").classList.toggle("hide", from !== me.uid || !!media || !!video);
       $("mDelete").classList.toggle("hide", from !== me.uid);
       $("msgMenu").classList.remove("hide");
     };
@@ -1044,9 +1046,11 @@ $("mEdit").onclick = () => {
   $("dmMsg").focus();
 };
 $("mDelete").onclick = () => {
-  const { path } = picked;
+  const { path, message } = picked;
   closeMenu();
-  if (confirm("Ye message sabke liye delete karein?")) remove(at(path)).catch(err => alert("Delete nahi hua: " + err.message));
+  if (!confirm("Ye message sabke liye delete karein?")) return;
+  if (message?.video) window.dropVideo?.(message); // video ki jagah bhi khali karo
+  remove(at(path)).catch(err => alert("Delete nahi hua: " + err.message));
 };
 
 async function invite(kind, to) {
@@ -2705,12 +2709,14 @@ q("photoInput").onchange = async () => {
   if (!file || !path) return;
   try {
     const image = await createImageBitmap(file);
-    const scale = Math.min(1, 800 / Math.max(image.width, image.height));
+    const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
     const canvas = el("canvas");
     canvas.width = image.width * scale;
     canvas.height = image.height * scale;
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    sendMedia(path, "📷 Photo", canvas.toDataURL("image/jpeg", 0.7));
+    let quality = 0.82, data = canvas.toDataURL("image/jpeg", quality);
+    while (data.length > 690000 && quality > 0.35) data = canvas.toDataURL("image/jpeg", quality -= 0.12);
+    sendMedia(path, "📷 Photo", data);
   } catch { alert("Ye photo nahi khul rahi"); }
 };
 
@@ -3498,7 +3504,7 @@ q("dmBack").addEventListener("click", () => q("friendMenu").classList.add("hide"
 async function unfriendPaths(other) {
   const paths = {
     ["friends/" + uid() + "/" + other]: null, ["friends/" + other + "/" + uid()]: null,
-    ["dms/" + pair(other)]: null, ["couple/" + pair(other)]: null, ["meta/" + pair(other)]: null, ["us/" + pair(other)]: null, ["letters/" + pair(other)]: null
+    ["dms/" + pair(other)]: null, ["couple/" + pair(other)]: null, ["meta/" + pair(other)]: null, ["us/" + pair(other)]: null, ["letters/" + pair(other)]: null, ["files/" + pair(other)]: null
   };
   if (await read("partner/" + uid()) === other) paths["partner/" + uid()] = null;
   return paths;
@@ -5566,6 +5572,201 @@ window.createRun = create;
 window.joinRun = join;
 window.resumeRun = async (code, side) => { window.openRun(); enter(code, side); };
 window.addEventListener("resize", () => q("run").classList.contains("on") && size());
+</script>
+<script type="module">
+/* ---------- Photo poori screen par, aur chat me video ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getDatabase, ref, get, set, push, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const q = id => document.getElementById(id);
+const db = getDatabase(getApp());
+const at = path => ref(db, path);
+const MB = 1024 * 1024, LIMIT = 8 * MB, PART = 500000;
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #viewer{position:fixed;inset:0;z-index:90;background:#000;display:flex;align-items:center;justify-content:center;touch-action:none;overflow:hidden}
+  #viewer.hide{display:none}
+  #viewer img{max-width:100%;max-height:100%;will-change:transform}
+  #viewer .top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:14px;z-index:1}
+  #viewer .top button{width:44px;height:44px;border-radius:50%;border:0;background:#ffffff26;color:#fff;font-size:20px}
+  #dmList video{width:220px;max-width:100%;max-height:300px;border-radius:12px;display:block;background:#000}
+  #dmList .vget{display:block;width:200px;padding:28px 10px;border-radius:12px;border:1px solid #7dd3fc55;background:#05060f;color:#fff;font-size:15px}
+  #sendBar{margin:0 0 8px;padding:9px 12px;border-radius:12px;background:#161a36;font-size:13px;color:#c4b5fd}
+  #sendBar.hide{display:none}
+</style>`);
+
+/* ----- photo viewer: do baar tap ya do ungli se zoom ----- */
+document.body.insertAdjacentHTML("beforeend", `<div id="viewer" class="hide"><div class="top"><button type="button" id="vClose" aria-label="Band karo">✕</button><button type="button" id="vMore" aria-label="Options">⋯</button></div><img alt="photo"></div>`);
+const viewer = q("viewer"), big = viewer.querySelector("img");
+let zoom = 1, x = 0, y = 0, fingers = new Map(), gap = 0, tapped = 0, moved = false, owner = null;
+const paint = () => big.style.transform = `translate(${x}px,${y}px) scale(${zoom})`;
+function openViewer(src, bubble) {
+  big.src = src; owner = bubble;
+  zoom = 1; x = y = 0; fingers.clear(); paint();
+  q("vMore").style.visibility = bubble ? "visible" : "hidden";
+  viewer.classList.remove("hide");
+}
+const closeViewer = () => viewer.classList.add("hide");
+q("vClose").onclick = closeViewer;
+q("vMore").onclick = () => { closeViewer(); owner?.onclick({ target: owner }); };
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+viewer.addEventListener("pointerdown", e => {
+  if (e.target.tagName === "BUTTON") return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  moved = false;
+  if (fingers.size === 2) gap = spread();
+});
+viewer.addEventListener("pointermove", e => {
+  const old = fingers.get(e.pointerId);
+  if (!old) return;
+  const dx = e.clientX - old.x, dy = e.clientY - old.y;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+  if (fingers.size === 2) {
+    const now = spread();
+    zoom = Math.min(5, Math.max(1, zoom * now / (gap || now)));
+    gap = now;
+  } else if (zoom > 1) { x += dx; y += dy; }
+  if (zoom === 1) x = y = 0;
+  paint();
+});
+const lift = e => {
+  if (!fingers.delete(e.pointerId) || moved || fingers.size) return;
+  if (Date.now() - tapped < 320) { zoom = zoom > 1 ? 1 : 2.5; x = y = 0; paint(); tapped = 0; }
+  else tapped = Date.now();
+};
+viewer.addEventListener("pointerup", lift);
+viewer.addEventListener("pointercancel", e => fingers.delete(e.pointerId));
+// chat aur post ki photo par tap = poori screen
+document.addEventListener("click", e => {
+  const img = e.target.closest?.("#dmList img, .big img");
+  if (!img) return;
+  e.stopPropagation();
+  openViewer(img.src, img.closest("#dmList > div"));
+}, true);
+
+/* ----- video ----- */
+const seen = new Map(); // ek baar aaya video dobara download na ho
+const folder = from => window.dmPath()?.replace(/^dms/, "files") + "/" + from;
+
+window.videoBubble = (bubble, message) => {
+  const { video, parts, from, size } = message;
+  const player = url => Object.assign(document.createElement("video"), { controls: true, playsInline: true, preload: "metadata", src: url });
+  if (seen.has(video)) return bubble.append(player(seen.get(video)));
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "vget",
+    textContent: "▶️ Video dekho" + (size ? " · " + (size / MB).toFixed(1) + " MB" : "") });
+  button.onclick = async e => {
+    e.stopPropagation();
+    const path = folder(from);
+    button.disabled = true;
+    try {
+      let data = "";
+      for (let i = 0; i < parts; i++) {
+        button.textContent = "Aa raha hai… " + Math.round(i / parts * 100) + "%";
+        const part = (await get(at(path + "/" + video + "/" + i))).val();
+        if (typeof part !== "string") throw new Error("gone");
+        data += part;
+      }
+      if (!data.startsWith("data:video/")) throw new Error("gone");
+      const url = URL.createObjectURL(await (await fetch(data)).blob());
+      seen.set(video, url);
+      const node = player(url);
+      button.replaceWith(node);
+      node.play().catch(() => {});
+    } catch {
+      button.disabled = false;
+      button.textContent = "Video nahi aaya, dobara tap karo";
+    }
+  };
+  bubble.append(button);
+};
+window.dropVideo = (message) => remove(at(folder(message.from) + "/" + message.video)).catch(() => {});
+
+const asData = blob => new Promise((done, bad) => {
+  const reader = new FileReader();
+  reader.onload = () => done(reader.result);
+  reader.onerror = bad;
+  reader.readAsDataURL(blob);
+});
+
+// bada video: chhota karke dobara record karte hain (jitni lambi video, utna time)
+async function compress(file, note) {
+  const video = document.createElement("video");
+  video.src = URL.createObjectURL(file);
+  video.playsInline = true;
+  await new Promise((done, bad) => { video.onloadedmetadata = done; video.onerror = () => bad(new Error("Ye video nahi khul rahi")); });
+  const long = video.duration;
+  if (!(long <= 90)) throw new Error("Video 90 second se chhoti rakho");
+  const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
+  const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+  canvas.width = Math.round(video.videoWidth * scale / 2) * 2;
+  canvas.height = Math.round(video.videoHeight * scale / 2) * 2;
+  const stream = canvas.captureStream(24);
+  let audio;
+  try {
+    audio = new AudioContext();
+    await audio.resume();
+    const out = audio.createMediaStreamDestination();
+    audio.createMediaElementSource(video).connect(out);
+    out.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  } catch { video.muted = true; }
+  const type = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t));
+  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.min(900000, Math.floor(LIMIT * 6 / long)), audioBitsPerSecond: 64000 });
+  const chunks = [];
+  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const stopped = new Promise(done => recorder.onstop = done);
+  const frame = () => {
+    if (video.ended || recorder.state === "inactive") return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    note("Video chhoti ho rahi hai " + Math.min(99, Math.round(video.currentTime / long * 100)) + "% · app band mat karo");
+    requestAnimationFrame(frame);
+  };
+  try {
+    await video.play();
+    recorder.start(500);
+    frame();
+    await new Promise((done, bad) => { video.onended = done; video.onerror = bad; setTimeout(done, long * 1000 + 15000); });
+    recorder.stop();
+    await stopped;
+  } finally {
+    audio?.close();
+    URL.revokeObjectURL(video.src);
+  }
+  return new Blob(chunks, { type: type.split(";")[0] });
+}
+
+q("photoBtn").insertAdjacentHTML("afterend", `<button type="button" class="main" id="videoBtn" aria-label="Video">🎥</button><input type="file" accept="video/*" id="videoInput" class="hide">`);
+q("videoBtn").parentElement.insertAdjacentHTML("beforebegin", `<div id="sendBar" class="hide"></div>`);
+let busy = false;
+q("videoBtn").onclick = () => busy ? alert("Pichhli video abhi ja rahi hai") : q("videoInput").click();
+q("videoInput").onchange = async () => {
+  const file = q("videoInput").files[0], chat = window.dmPath?.();
+  q("videoInput").value = "";
+  if (!file || !chat || busy) return;
+  const me = window.myUid(), other = chat.split("/").slice(1).find(id => id !== me);
+  const note = text => { q("sendBar").textContent = text; q("sendBar").classList.toggle("hide", !text); };
+  busy = true;
+  try {
+    let blob = file;
+    if (file.size > LIMIT) blob = await compress(file, note);
+    if (!blob.size || blob.size > LIMIT) throw new Error("Video bahut badi hai, chhoti bhejo");
+    let data = await asData(blob);
+    if (!data.startsWith("data:video/")) data = "data:video/mp4" + data.slice(data.indexOf(";"));
+    const parts = Math.ceil(data.length / PART), id = push(at(chat)).key;
+    const path = chat.replace(/^dms/, "files") + "/" + me + "/" + id;
+    for (let i = 0; i < parts; i++) {
+      note("Video ja rahi hai " + Math.round(i / parts * 100) + "%");
+      await set(at(path + "/" + i), data.slice(i * PART, (i + 1) * PART));
+    }
+    seen.set(id, URL.createObjectURL(blob));
+    await set(at(chat + "/" + id), { from: me, text: "🎥 Video", video: id, parts, size: blob.size, time: serverTimestamp() });
+    window.notify?.(other);
+  } catch (e) {
+    alert(/permission/i.test(e.message) ? "Video ke liye Firebase me naye rules publish karo" : "Video nahi gayi: " + e.message);
+  }
+  note("");
+  busy = false;
+};
 </script>
 </body>
 </html>
