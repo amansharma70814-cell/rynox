@@ -282,6 +282,12 @@ function go(name) {
   window.scrollTo(0, 0);
 }
 
+// chalu online game yaad rakho, taaki wapas aa sako
+window.saveGame = (kind, code, side = "") => {
+  try { localStorage.setItem("rynoxGame", JSON.stringify({ kind, code, side, at: Date.now(), uid: window.myUid?.() })); } catch {}
+};
+window.clearGame = () => { try { localStorage.removeItem("rynoxGame"); } catch {} };
+
 // computer ki takat: easy, medium, hard
 let level = "medium";
 try { level = localStorage.getItem("rynoxLevel") || "medium"; } catch {}
@@ -462,6 +468,7 @@ function enter(code, me) {
   let state, joined = me === "O";
   $("messages").innerHTML = "";
   $("lobby").style.display = "none"; // room judne par jagah bachao
+  window.saveGame("ttt", code, me);
 
   const show = () => {
     if (!state) return;
@@ -511,12 +518,13 @@ async function createRoom() {
   const code = String(Math.floor(100000 + Math.random() * 900000));
   $("status").textContent = "Room ban raha hai...";
   try {
-    await set(ref(db, "rooms/" + code), { state: fresh({ X: 0, O: 0, D: 0 }), host: me });
+    await set(ref(db, "rooms/" + code), { state: fresh({ X: 0, O: 0, D: 0 }), host: window.myUid() });
     enter(code, "X");
     return code;
   } catch (e) { fail(e); }
 }
 window.createRoom = createRoom;
+window.resumeTtt = (code, side) => { go("ttt"); $("net").click(); enter(code, side); };
 $("create").onclick = createRoom;
 
 $("join").onclick = async () => {
@@ -618,7 +626,19 @@ function drawFriends() {
 const navAlert = () => document.querySelector('nav [data-go="chat"]').classList.toggle("alert", !!(pending.invites || pending.requests || pending.unread));
 
 // app peeche jaye (minimize/screen band) to offline, wapas aaye to online
-let connected = false;
+// "online" tabhi jab pichhle 70 second me phone se taaza nishaan aaya ho,
+// taaki purana atka hua entry kisi ko hamesha online na dikhaye
+let connected = false, clockGap = 0, beats = {};
+const fresh = uid => Object.values(beats[uid] || {}).some(t => typeof t === "number" && Date.now() + clockGap - t < 70000);
+function refreshPresence() {
+  let changed = false;
+  for (const uid in beats) if (presence[uid] !== fresh(uid)) { presence[uid] = fresh(uid); changed = true; }
+  if (changed) drawFriends();
+}
+setInterval(() => {
+  if (me && connected && myConn && !document.hidden) set(myConn, serverTimestamp()).catch(() => {});
+  refreshPresence();
+}, 20000);
 function setPresence() {
   if (!me) return;
   if (connected && !document.hidden) {
@@ -626,7 +646,7 @@ function setPresence() {
     myConn = push(at("status/" + me.uid));
     onDisconnect(myConn).remove();
     onDisconnect(at("lastSeen/" + me.uid)).set(serverTimestamp());
-    set(myConn, true);
+    set(myConn, serverTimestamp());
   } else if (myConn) {
     const old = myConn;
     myConn = null;
@@ -639,6 +659,7 @@ function setPresence() {
 document.addEventListener("visibilitychange", setPresence);
 
 function watchPresence() {
+  stops.push(onValue(at(".info/serverTimeOffset"), s => { clockGap = s.val() || 0; refreshPresence(); }));
   stops.push(onValue(at(".info/connected"), snap => {
     connected = !!snap.val();
     if (!connected) myConn = null; // server ne purana hata diya hoga
@@ -646,10 +667,10 @@ function watchPresence() {
   }));
   stops.push(onValue(at("friends/" + me.uid), snap => {
     friends = snap.val() || {};
-    for (const uid in watching) if (!friends[uid]) { watching[uid](); delete watching[uid]; delete presence[uid]; }
+    for (const uid in watching) if (!friends[uid]) { watching[uid](); delete watching[uid]; delete presence[uid]; delete beats[uid]; }
     for (const uid in friends) {
       if (watching[uid]) continue;
-      const a = onValue(at("status/" + uid), s => { presence[uid] = s.exists(); drawFriends(); }, () => {});
+      const a = onValue(at("status/" + uid), s => { beats[uid] = s.val() || {}; presence[uid] = fresh(uid); drawFriends(); }, () => {});
       const b = onValue(at("lastSeen/" + uid), s => { lastSeen[uid] = s.val(); drawFriends(); }, () => {});
       const c = watchChat(uid);
       watching[uid] = () => { a(); b(); c(); };
@@ -754,7 +775,10 @@ function showStatus() {
   $("dmSeen").classList.toggle("typing", typingNow);
 }
 
-window.myUid = () => auth.currentUser.uid;
+window.myUid = () => {
+  if (!auth.currentUser) throw new Error("Pehle Chat tab me login karo");
+  return auth.currentUser.uid;
+};
 window.dmPath = () => me && friend ? chatPath(friend) : null;
 const chatPath = other => "dms/" + [me.uid, other].sort().join("/");
 const show = id => ["authBox", "friendsBox", "dmBox"].forEach(x => $(x).classList.toggle("hide", x !== id));
@@ -842,7 +866,7 @@ onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   stops = [];
   Object.values(watching).forEach(stop => stop());
-  watching = {}; friends = {}; presence = {}; lastSeen = {}; chats = {}; readSent = {}; pending.unread = false;
+  watching = {}; friends = {}; presence = {}; beats = {}; lastSeen = {}; chats = {}; readSent = {}; pending.unread = false;
   drawPickers();
   if (stopDm) stopDm();
   stopDm = me = friend = null;
@@ -1268,6 +1292,7 @@ function enter(fb, code, me) {
     stop: () => stops.forEach(stop => stop())
   };
   q("clobby").classList.add("hide");
+  window.saveGame("chess", code, me);
   stops = [
     fb.onValue(at("/chess"), snap => {
       const pgn = snap.val();
@@ -1301,6 +1326,11 @@ async function createChess() {
 }
 q("ccreate").onclick = createChess;
 window.createChess = createChess;
+window.resumeChess = async (code, side) => {
+  const fb = await firebase();
+  window.openChess(); q("cnet").click(); net?.stop();
+  enter(fb, code, side);
+};
 q("cjoin").onclick = async () => {
   const code = q("ccode").value.trim();
   if (!/^\d{6}$/.test(code)) return say("6 number ka code dalo");
@@ -1439,6 +1469,7 @@ function enter(code) {
   q("wmsgs").replaceChildren();
   say("Room code: " + code);
   q("wshare").textContent = code;
+  window.saveGame("watch", code);
   room.stops = [
     fb.onValue(at("/watch"), snap => { state = snap.val(); apply().catch(fail); }, fail),
     fb.onChildAdded(at("/chat"), snap => {
@@ -2003,6 +2034,7 @@ function enter(fb, code, me) {
     stop: () => stops.forEach(stop => stop())
   };
   q("rlobby").classList.add("hide");
+  window.saveGame("race", code, me);
   say(me === "host" ? "Code " + code + " · dost ka wait..." : "Jud gaye, race aa rahi hai...");
   fb.onValue(fb.ref(fb.database, ".info/serverTimeOffset"), s => { if (net) net.offset = s.val() || 0; }, { onlyOnce: true });
   stops = [
@@ -2011,6 +2043,8 @@ function enter(fb, code, me) {
       if (!race?.at) return;
       round = race.at;
       begin(race.seed, race.at);
+      // wapas aaye ho to apni car wahi se
+      fb.get(at("/cars/" + me)).then(s => { const c = s.val(); if (c && c.round === race.at && cars) Object.assign(cars[0], { lane: c.lane, dist: c.dist, done: c.done }); });
     }, fail),
     fb.onValue(at("/cars/" + other), snap => {
       const c = snap.val();
@@ -2027,7 +2061,7 @@ function enter(fb, code, me) {
     }, fail)
   ];
   // host: dost ke judte hi race shuru
-  if (me === "host") stops.push(fb.onValue(at("/guest"), s => { if (s.val() && !round) net.start(); }, fail));
+  if (me === "host") stops.push(fb.onValue(at("/guest"), async s => { if (s.val() && !round && !(await fb.get(at("/race"))).val()?.at && net) net.start(); }, fail));
 }
 
 async function createRace() {
@@ -2099,6 +2133,11 @@ card.querySelector("small").textContent = "Computer, 2 player ya online";
 card.onclick = () => { go("race"); document.body.classList.add("playing"); };
 window.openRace = () => { card.onclick(); q("rnet").click(); };
 window.createRace = createRace;
+window.resumeRace = async (code, side) => {
+  const fb = await firebase();
+  window.openRace(); q("rnet").click(); net?.stop();
+  enter(fb, code, side);
+};
 window.joinRace = joinRace;
 setMode("cpu");
 </script>
@@ -2242,6 +2281,7 @@ function enter(fb, code) {
   q("pchat").classList.remove("hide");
   q("pleave").classList.remove("hide");
   say("Code " + code + " · saath me banao 🎨");
+  window.saveGame("draw", code);
 }
 
 async function createDraw() {
@@ -2552,6 +2592,7 @@ function leaveMini() {
 function enter(code) {
   leaveMini();
   room = { code, stops: [] };
+  window.saveGame(kind, code);
   room.stops.push(onValue(at("rooms/" + code + "/round"), s => {
     if (!room) return;
     round = s.val() || 0;
@@ -3259,6 +3300,7 @@ function enter(code) {
   leave();
   mode = "net";
   room = { code, stops: [] };
+  window.saveGame(kind, code);
   room.stops.push(onValue(at("rooms/" + code), s => {
     if (!room || !s.val()) return;
     const v = s.val();
@@ -3420,7 +3462,7 @@ q("dmBack").addEventListener("click", () => q("friendMenu").classList.add("hide"
 async function unfriendPaths(other) {
   const paths = {
     ["friends/" + uid() + "/" + other]: null, ["friends/" + other + "/" + uid()]: null,
-    ["dms/" + pair(other)]: null, ["couple/" + pair(other)]: null, ["meta/" + pair(other)]: null
+    ["dms/" + pair(other)]: null, ["couple/" + pair(other)]: null, ["meta/" + pair(other)]: null, ["us/" + pair(other)]: null, ["letters/" + pair(other)]: null
   };
   if (await read("partner/" + uid()) === other) paths["partner/" + uid()] = null;
   return paths;
@@ -4477,6 +4519,7 @@ function setMode(next) {
 function enter(code) {
   leave();
   mode = "net"; room = code;
+  window.saveGame("guess", code);
   onValue(at(".info/serverTimeOffset"), s => offset = s.val() || 0, { onlyOnce: true });
   stop = onValue(at("rooms/" + code), s => {
     if (room !== code || !s.val()) return;
@@ -4613,6 +4656,425 @@ window.reportUser = async uid => {
 };
 q("friendMenu").insertAdjacentHTML("beforeend", `<button type="button" id="reportFriend">🚩 Report</button>`);
 q("reportFriend").onclick = () => window.reportUser(q("dmBox").dataset.uid);
+</script>
+<script type="module">
+/* ---------- Hum Dono: letter, calendar, truth/dare, wishlist, pet + game resume ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getDatabase, ref, get, set, push, update, remove, onValue, runTransaction, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const q = id => document.getElementById(id);
+const auth = getAuth(getApp()), db = getDatabase(getApp());
+const at = path => ref(db, path);
+const el = (tag, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+const btn = (text, click, cls = "main") => Object.assign(el("button", cls, text), { type: "button", onclick: click });
+const pick = list => list[Math.floor(Math.random() * list.length)];
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #usCard,#resumeBar{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid #f472b655;background:linear-gradient(120deg,#3b1150,#10173a);border-radius:20px;padding:14px;margin-bottom:12px}
+  #usCard i{font-style:normal;font-size:30px}#usCard b,#usCard small{display:block}#usCard small{color:#c4b5fd}
+  #resumeBar{position:fixed;left:12px;right:12px;width:auto;bottom:96px;z-index:40;margin:0;box-shadow:0 8px 30px #000a;border-color:#4ade8088}
+  #resumeBar span{flex:1}
+  #usTabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0;padding-bottom:4px}
+  #usTabs button{flex:none;padding:9px 13px;border-radius:30px;border:1px solid #7dd3fc33;background:#0b0d20;font-size:13px}
+  #usTabs button.on{background:linear-gradient(100deg,#db2777,#7c3aed);border-color:transparent;font-weight:700}
+  .usbox{border:1px solid #7dd3fc26;background:#10132a;border-radius:18px;padding:14px;margin-bottom:10px}
+  .usbox small{color:#8f94b8;display:block}
+  .usform{display:flex;flex-direction:column;gap:8px}.usform .field,.usform textarea{width:100%;box-sizing:border-box}
+  .usform textarea{min-height:110px;border-radius:14px;padding:12px;background:#0b0d20;color:#fff;border:1px solid #7dd3fc33;font:inherit}
+  .usrow{display:flex;align-items:center;gap:10px}.usrow>div{flex:1;min-width:0;overflow-wrap:anywhere}
+  .usdel{background:none;border:0;color:#8f94b8;font-size:16px;padding:6px}
+  .letter-text{white-space:pre-wrap;margin-top:10px;font-size:16px;line-height:1.5}
+  .done>div b{text-decoration:line-through;opacity:.55}
+  .petface{font-size:96px;text-align:center;animation:petb 2s ease-in-out infinite}
+  @keyframes petb{50%{transform:translateY(-10px) scale(1.04)}}
+  .bar{height:10px;border-radius:9px;background:#05060f;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;transition:width .5s}
+  .choices{display:flex;gap:8px;margin-top:10px}.choices button{flex:1}
+</style>`);
+
+q("home").insertAdjacentHTML("afterbegin", `<button type="button" id="usCard"><i>💞</i><span><b>Hum Dono</b><small id="usNext">Letter · Calendar · Truth or Dare · Wishlist · Pet</small></span></button>`);
+q("home").insertAdjacentHTML("afterend", `<section class="screen" id="us">
+  <button type="button" class="usdel" id="usBack">← Home</button>
+  <h2>💞 Hum Dono</h2><div id="usTabs"></div><div id="usBody"></div></section>`);
+q("usCard").onclick = () => { go("us"); draw(); };
+q("usBack").onclick = () => go("home");
+
+let me = null, partner = null, pName = "Partner", myName = "Aap", offs = [], pairOffs = [];
+let data = {}, letters = {}, tab = "letter", opened = {}, loaded = false;
+const pair = () => [me.uid, partner].sort().join("/");
+const path = tail => "us/" + pair() + "/" + tail;
+const lpath = tail => "letters/" + pair() + "/" + tail;
+const fail = e => alert(/permission/i.test(e.message) ? "Firebase me naye rules publish karo, fir chalega" : "Error: " + e.message);
+const nameOf = uid => uid === me.uid ? "Aap" : pName;
+
+/* ----- tabs ----- */
+const TABS = { letter: "💌 Letter", cal: "📅 Calendar", tod: "🎯 Truth/Dare", wish: "📝 Wishlist", pet: "🐣 Pet" };
+for (const [id, label] of Object.entries(TABS)) {
+  const b = btn(label, () => { tab = id; draw(); }, "");
+  b.dataset.tab = id;
+  q("usTabs").append(b);
+}
+
+// sirf tab dobara banao jab badlav ho, likhte waqt nahi
+function draw() {
+  drawNext();
+  const box = q("usBody");
+  q("usTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  const typed = {};
+  if (box.dataset.tab === tab) box.querySelectorAll("[data-keep]").forEach(i => typed[i.dataset.keep] = i.value);
+  const focus = box.contains(document.activeElement) ? document.activeElement.dataset.keep : null;
+  box.dataset.tab = tab;
+  if (!me) return box.replaceChildren(el("p", "usbox", "Pehle Chat tab me login karo"));
+  if (!partner) return box.replaceChildren(el("p", "usbox", loaded ? "Pehle Home par apna partner chuno 💑" : "Load ho raha hai…"));
+  box.replaceChildren(...({ letter: letterTab, cal: calTab, tod: todTab, wish: wishTab, pet: petTab })[tab]());
+  box.querySelectorAll("[data-keep]").forEach(i => {
+    if (typed[i.dataset.keep]) i.value = typed[i.dataset.keep];
+    if (i.dataset.keep === focus) i.focus();
+  });
+}
+
+function field(keep, attrs) {
+  const i = Object.assign(document.createElement(attrs.area ? "textarea" : "input"), { className: "field" });
+  delete attrs.area;
+  i.dataset.keep = keep;
+  return Object.assign(i, attrs);
+}
+function form(children, submit) {
+  const f = el("form", "usbox usform");
+  f.append(...children);
+  f.onsubmit = e => { e.preventDefault(); submit(f); };
+  return f;
+}
+const say = text => Object.assign(el("button", "main", text), { type: "submit" });
+const dayText = t => new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+
+/* ----- 💌 Time capsule ----- */
+function letterTab() {
+  const title = field("ltitle", { placeholder: "Letter ka naam (jaise: Birthday wala)", maxLength: 60, required: true });
+  const text = field("ltext", { area: true, placeholder: "Dil ki baat likho…", maxLength: 2000, required: true });
+  const tomorrow = isoDay(new Date(Date.now() + 864e5));
+  const date = field("ldate", { type: "date", min: tomorrow, value: tomorrow, required: true });
+  const write = form([el("b", "", "✍️ " + pName + " ke liye letter"), title, text, el("small", "", "Kis din khulega?"), date, say("Band karke bhejo 🔒")], async f => {
+    const openAt = new Date(date.value + "T00:00").getTime();
+    if (!(openAt > Date.now())) return alert("Aage ki tareekh chuno");
+    const id = push(at(lpath("info"))).key;
+    const values = { title: title.value.trim(), text: text.value.trim() };
+    if (!values.title || !values.text) return;
+    f.querySelector("button").disabled = true;
+    try {
+      await update(at("/"), {
+        [lpath("info/" + id)]: { from: me.uid, title: values.title, openAt, time: serverTimestamp() },
+        [lpath("body/" + id)]: { from: me.uid, text: values.text }
+      });
+      title.value = text.value = "";
+      await push(at("dms/" + pair()), { from: me.uid, text: "💌 Maine tumhare liye ek letter rakha hai, " + dayText(openAt) + " ko khulega", time: serverTimestamp() });
+      window.notify?.(partner);
+      draw();
+    } catch (e) { fail(e); f.querySelector("button").disabled = false; }
+  });
+  const list = Object.entries(letters).sort((a, b) => a[1].openAt - b[1].openAt).map(([id, l]) => {
+    const mine = l.from === me.uid, ready = l.openAt <= Date.now(), box = el("div", "usbox"), row = el("div", "usrow"), info = el("div");
+    info.append(el("b", "", (ready ? "📬 " : "🔒 ") + l.title), el("small", "", (mine ? "Aapne likha" : pName + " ne likha") + " · " + (ready ? "khul gaya" : dayText(l.openAt) + " ko khulega")));
+    row.append(info);
+    if (opened[id] === undefined && (ready || mine)) row.append(btn("Padho", async () => {
+      try {
+        opened[id] = (await get(at(lpath("body/" + id)))).val()?.text || "";
+        draw();
+      } catch (e) { alert("Abhi nahi khul sakta 🔒"); }
+    }));
+    if (mine) row.append(btn("🗑", () => confirm("Ye letter delete karein?") &&
+      update(at("/"), { [lpath("info/" + id)]: null, [lpath("body/" + id)]: null }).catch(fail), "usdel"));
+    box.append(row);
+    if (opened[id] !== undefined) box.append(el("div", "letter-text", opened[id]));
+    return box;
+  });
+  return [write, ...(list.length ? list : [el("p", "usbox", "Abhi koi letter nahi 💌")])];
+}
+
+/* ----- 📅 Love calendar ----- */
+function daysLeft(ev) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const [y, m, d] = ev.date.split("-").map(Number);
+  let next = new Date(y, m - 1, d);
+  if (ev.yearly && next < today) {
+    next = new Date(today.getFullYear(), m - 1, d);
+    if (next < today) next = new Date(today.getFullYear() + 1, m - 1, d);
+  }
+  return Math.round((next - today) / 864e5);
+}
+const events = () => Object.entries(data.dates || {}).map(([id, e]) => ({ id, ...e, left: daysLeft(e) }))
+  .sort((a, b) => (a.left < 0) - (b.left < 0) || Math.abs(a.left) - Math.abs(b.left));
+const leftText = n => n === 0 ? "Aaj hai! 🎉" : n === 1 ? "Kal hai 🥰" : n > 0 ? n + " din baaki" : -n + " din ho gaye";
+function drawNext() {
+  const next = partner && events().find(e => e.left >= 0);
+  q("usNext").textContent = next ? next.title + " · " + leftText(next.left) : "Letter · Calendar · Truth or Dare · Wishlist · Pet";
+}
+function calTab() {
+  const title = field("ctitle", { placeholder: "Jaise: Anniversary, Susmita ka birthday", maxLength: 60, required: true });
+  const date = field("cdate", { type: "date", required: true });
+  const yearly = Object.assign(document.createElement("input"), { type: "checkbox", checked: true });
+  const label = el("label", "", " Har saal aata hai");
+  label.prepend(yearly);
+  const add = form([el("b", "", "➕ Khaas din jodo"), title, date, label, say("Jodo")], () => {
+    const t = title.value.trim();
+    if (!t || !date.value) return;
+    title.value = "";
+    push(at(path("dates")), { title: t, date: date.value, yearly: yearly.checked }).catch(fail);
+  });
+  return [add, ...events().map(e => {
+    const row = el("div", "usbox usrow"), info = el("div");
+    info.append(el("b", "", e.title), el("small", "", dayText(new Date(e.date + "T00:00")) + " · " + leftText(e.left)));
+    row.append(info, btn("🗑", () => confirm("Ye din hataein?") && remove(at(path("dates/" + e.id))).catch(fail), "usdel"));
+    return row;
+  })];
+}
+
+/* ----- 🎯 Truth or Dare ----- */
+const TRUTH = ["Mujhme tumhe sabse achhi baat kya lagti hai?", "Pehli baar mujhe dekh ke kya socha tha?", "Meri kaunsi aadat tumhe hasati hai?", "Aaj tak ka hamara sabse yaadgaar din kaunsa hai?",
+  "Tum mujhse kaunsi baat kehna chahte the par kahi nahi?", "Kaunsa gaana sunke meri yaad aati hai?", "Hum saath me kahan ghoomne chalein?", "Meri kis baat par tumhe sabse zyada pyaar aata hai?",
+  "Jab main naraaz hota/hoti hu to tumhe kya lagta hai?", "5 saal baad hum kaise honge?", "Mera diya hua sabse pyara tohfa kaunsa tha?", "Tumhari sabse badi khwahish kya hai?",
+  "Mujhe kis naam se bulana sabse achha lagta hai?", "Kis baat par tumhe mujh par garv hua?", "Meri cooking ya meri baatein, kya zyada pasand hai?"];
+const DARE = ["Apni abhi ki ek selfie chat me bhejo 📸", "Voice message me ek gaane ki do line gaao 🎤", "Mere liye 3 tareef likho 🥰", "Apna sabse funny chehra bana ke photo bhejo 🤪",
+  "Voice message me meri awaaz ki acting karo 😂", "Aaj ek surprise message likho 💌", "Sirf emoji me batao ki aaj din kaisa tha", "Mera naam leke 'I love you' voice me bolo 💗",
+  "Koi purani photo dhoondh ke bhejo aur yaad batao", "Mere liye ek chhoti si shayari banao ✨", "Aaj ek glass paani piyo aur photo bhejo 💧", "Kuchh bhi draw karke mujhe dikhao 🎨"];
+function todTab() {
+  const t = data.tod || {}, turn = t.turn || me.uid, mine = turn === me.uid, box = el("div", "usbox");
+  const save = v => set(at(path("tod")), v).catch(fail);
+  box.append(el("b", "", mine ? "Aapki baari" : pName + " ki baari"));
+  const ask = kind => save({ turn, type: kind, q: pick(kind === "truth" ? TRUTH : DARE), ...(t.last ? { last: t.last } : {}) });
+  if (t.q) {
+    box.append(el("small", "", t.type === "truth" ? "🤔 Truth" : "🔥 Dare"), el("div", "letter-text", t.q));
+    if (mine) {
+      const ans = field("todans", { area: true, placeholder: t.type === "truth" ? "Sach sach likho…" : "Kar liya? Kuchh likho (chahe to)", maxLength: 500, required: t.type === "truth" });
+      box.append(form([ans, say(t.type === "truth" ? "Jawab bhejo" : "Kar diya ✅")], () => {
+        const a = ans.value.trim();
+        if (!a && t.type === "truth") return;
+        ans.value = "";
+        save({ turn: partner, last: { by: me.uid, q: t.q, a: a || "Kar diya ✅" } });
+      }));
+      box.append(btn("🔄 Dusra sawaal", () => ask(t.type), "usdel"));
+    } else box.append(el("small", "", "Jawab ka intezaar…"));
+  } else if (mine) {
+    const row = el("div", "choices");
+    row.append(btn("🤔 Truth", () => ask("truth")), btn("🔥 Dare", () => ask("dare")));
+    box.append(row);
+  } else box.append(el("small", "", "Unke chunne ka wait karo"));
+  const out = [box];
+  if (t.last) {
+    const last = el("div", "usbox");
+    last.append(el("small", "", "Pichhla · " + nameOf(t.last.by)), el("b", "", t.last.q), el("div", "letter-text", t.last.a));
+    out.push(last);
+  }
+  return out;
+}
+
+/* ----- 📝 Wishlist ----- */
+function wishTab() {
+  const text = field("wish", { placeholder: "Koi wish likho…", maxLength: 120, required: true });
+  const add = form([text, say("Wish jodo ✨")], () => {
+    const t = text.value.trim();
+    if (!t) return;
+    text.value = "";
+    push(at(path("wishes")), { text: t, by: me.uid, done: false }).catch(fail);
+  });
+  const all = Object.entries(data.wishes || {}).sort((a, b) => a[1].done - b[1].done);
+  const done = all.filter(w => w[1].done).length;
+  return [add, ...(all.length ? [el("small", "", done + " / " + all.length + " poori ho gayi 🎉")] : []), ...all.map(([id, w]) => {
+    const row = el("div", "usbox usrow" + (w.done ? " done" : "")), info = el("div");
+    info.append(el("b", "", w.text), el("small", "", nameOf(w.by) + " ki wish"));
+    row.append(btn(w.done ? "✅" : "⬜", () => set(at(path("wishes/" + id + "/done")), !w.done).catch(fail), "usdel"), info,
+      btn("🗑", () => confirm("Ye wish hataein?") && remove(at(path("wishes/" + id))).catch(fail), "usdel"));
+    return row;
+  })];
+}
+
+/* ----- 🐣 Virtual pet ----- */
+const PETS = { dog: "🐶", cat: "🐱", bunny: "🐰", panda: "🐼" };
+const NEEDS = [["fed", "🍖 Pet bhara", "Khana do 🍖", 4, "#4ade80"], ["play", "🎾 Masti", "Khelo 🎾", 3, "#fbbf24"], ["bath", "🛁 Safai", "Nehlao 🛁", 2, "#38bdf8"]];
+const level = (value, rate) => Math.max(0, Math.round(100 - (Date.now() - (value || 0)) / 36e5 * rate));
+function petTab() {
+  const p = data.pet;
+  if (!p) {
+    const name = field("pname", { placeholder: "Pet ka naam", maxLength: 20, required: true });
+    const kind = document.createElement("select");
+    kind.className = "field";
+    kind.dataset.keep = "pkind";
+    for (const [id, face] of Object.entries(PETS)) kind.append(new Option(face + " " + id, id));
+    return [form([el("b", "", "🥚 Apna pet banao"), name, kind, say("Paida karo 🐣")], () => {
+      const n = name.value.trim(), now = Date.now();
+      if (n) runTransaction(at(path("pet")), old => old || { name: n, kind: kind.value, care: 0, fed: now, play: now, bath: now }).catch(fail);
+    })];
+  }
+  const values = NEEDS.map(n => level(p[n[0]], n[3])), worst = Math.min(...values);
+  const box = el("div", "usbox"), face = el("div", "petface", PETS[p.kind] || "🐶");
+  box.append(face, el("h3", "", p.name + " · Level " + (Math.floor(Math.sqrt((p.care || 0) / 3)) + 1)),
+    el("small", "", worst < 25 ? p.name + " udaas hai, dhyan do 🥺" : worst < 60 ? p.name + " ko aapki zaroorat hai" : p.name + " bahut khush hai 💕"));
+  NEEDS.forEach(([key, label, action, , color], i) => {
+    const bar = el("div", "bar"), fill = el("i");
+    fill.style.cssText = `width:${values[i]}%;background:${color}`;
+    bar.append(fill);
+    box.append(el("small", "", label + " " + values[i] + "%"), bar);
+  });
+  const row = el("div", "choices");
+  NEEDS.forEach(([key, , action], i) => {
+    const b = btn(action, () => runTransaction(at(path("pet")), old => old && { ...old, [key]: Date.now(), care: (old.care || 0) + 1, by: me.uid }).catch(fail));
+    b.disabled = values[i] > 90;
+    row.append(b);
+  });
+  box.append(row);
+  if (p.by) box.append(el("small", "", "Aakhri dhyan: " + nameOf(p.by)));
+  return [box];
+}
+
+/* ----- ▶️ game jahan chhoda tha wahi se ----- */
+const NAMES = { ttt: "Tic Tac Toe", chess: "Chess", race: "Car Race", watch: "Saath Dekho", draw: "Saath Drawing", rps: "Rock Paper Scissors",
+  tot: "This or That", four: "Four in a Row", hang: "Hangman", word: "Word Guess", ludo: "Ludo", guess: "Draw and Guess" };
+const SCREENS = ["home", "games", "chat", "profile", "us"];
+document.body.insertAdjacentHTML("beforeend", `<div id="resumeBar" class="hide"><span></span><button type="button" class="main">Wapas jao</button><button type="button" class="usdel" aria-label="Band karo">✕</button></div>`);
+const bar = q("resumeBar"), [go1, close] = bar.querySelectorAll("button");
+function saved() {
+  try {
+    const g = JSON.parse(localStorage.getItem("rynoxGame"));
+    return g && me && g.uid === me.uid && NAMES[g.kind] && Date.now() - g.at < 864e5 ? g : null;
+  } catch { return null; }
+}
+function resume() {
+  const g = saved(), screen = document.querySelector(".screen.on")?.id;
+  const chatting = screen === "chat" && !q("dmBox").classList.contains("hide");
+  bar.classList.toggle("hide", !g || !SCREENS.includes(screen) || chatting);
+  if (g) bar.querySelector("span").textContent = "🎮 " + NAMES[g.kind] + " abhi baaki hai";
+}
+setInterval(resume, 700);
+close.onclick = () => { window.clearGame(); resume(); };
+go1.onclick = async () => {
+  const g = saved();
+  if (!g) return resume();
+  go1.disabled = true;
+  try {
+    if (!(await get(at("rooms/" + g.code + "/host"))).exists()) throw new Error("gone");
+    const { kind, code, side } = g;
+    if (kind === "ttt") window.resumeTtt(code, side);
+    else if (kind === "chess") await window.resumeChess(code, side);
+    else if (kind === "race") await window.resumeRace(code, side);
+    else if (["four", "hang", "word", "ludo"].includes(kind)) { window.openParty(kind); window.joinParty(code); }
+    else if (kind === "rps" || kind === "tot") { window.openMini(kind); window.joinMini(code); }
+    else if (kind === "guess") { window.openGuess(); window.joinGuess(code); }
+    else if (kind === "draw") { window.openDraw(); window.joinDraw(code); }
+    else {
+      go("watch");
+      if (q("wroom").classList.contains("hide")) { q("wcode").value = code; q("wjoin").click(); }
+    }
+  } catch (e) {
+    window.clearGame();
+    alert("Wo game ab band ho chuka hai");
+  }
+  go1.disabled = false;
+  resume();
+};
+// khud "leave" dabaya to yaad mat rakho
+for (const id of ["wleave", "pleave"]) q(id)?.addEventListener("click", () => window.clearGame());
+
+// pet ke meter aur din badalte rahein
+setInterval(() => q("us").classList.contains("on") && tab === "pet" && draw(), 60000);
+
+onAuthStateChanged(auth, user => {
+  offs.concat(pairOffs).forEach(off => off());
+  offs = []; pairOffs = []; me = user; partner = null; data = {}; letters = {}; opened = {}; loaded = false;
+  draw(); resume();
+  if (!user) return;
+  get(at("users/" + user.uid + "/name")).then(s => myName = s.val() || "Dost");
+  offs.push(onValue(at("partner/" + user.uid), async s => {
+    pairOffs.forEach(off => off());
+    pairOffs = []; data = {}; letters = {}; opened = {};
+    partner = s.val(); loaded = true;
+    draw();
+    if (!partner) return;
+    const who = partner;
+    const found = (await get(at("users/" + who + "/name")).catch(() => null))?.val();
+    if (!me || partner !== who) return; // itne me logout ya partner badal gaya
+    pName = found || "Partner";
+    pairOffs = [
+      onValue(at("us/" + pair()), v => { data = v.val() || {}; draw(); }, () => {}),
+      onValue(at(lpath("info")), v => { letters = v.val() || {}; draw(); }, () => {})
+    ];
+  }, () => {}));
+});
+
+</script>
+<script type="module">
+/* ---------- YouTube search: link copy-paste ki zaroorat nahi ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+const q = id => document.getElementById(id);
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #ytForm{display:flex;gap:8px;margin:10px 0}#ytForm input{flex:1;min-width:0}
+  #ytList{max-height:340px;overflow-y:auto}
+  #ytList button{display:flex;gap:10px;width:100%;text-align:left;background:#10132a;border:1px solid #7dd3fc26;border-radius:14px;padding:8px;margin-bottom:8px;align-items:center}
+  #ytList img{width:110px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none}
+  #ytList b{display:block;font-size:13px;line-height:1.35}#ytList small{color:#8f94b8}
+  #ytNote{font-size:13px;color:#c4b5fd;overflow-wrap:anywhere}#ytNote a{color:#3ff5ff}
+</style>`);
+const linkBox = q("wlink").closest("form") || q("wlink").parentElement;
+linkBox.insertAdjacentHTML("beforebegin", `<form id="ytForm"><input class="field" id="ytQuery" type="search" placeholder="🔍 YouTube par khojo" maxlength="80"><button class="main">Khojo</button></form><p id="ytNote"></p><div id="ytList"></div>`);
+q("wlink").placeholder = "ya link paste karo";
+
+const plain = html => new DOMParser().parseFromString(html, "text/html").documentElement.textContent;
+const store = () => { try { return JSON.parse(localStorage.getItem("rynoxVideos")) || []; } catch { return []; } };
+function card(video) {
+  const b = document.createElement("button"), img = document.createElement("img"), text = document.createElement("span");
+  b.type = "button";
+  img.src = "https://i.ytimg.com/vi/" + video.id + "/mqdefault.jpg";
+  img.alt = "";
+  text.appendChild(document.createElement("b")).textContent = video.title;
+  text.appendChild(document.createElement("small")).textContent = video.by;
+  b.append(img, text);
+  b.onclick = () => {
+    try { localStorage.setItem("rynoxVideos", JSON.stringify([video, ...store().filter(v => v.id !== video.id)].slice(0, 8))); } catch {}
+    q("wlink").value = "https://youtu.be/" + video.id;
+    linkBox.requestSubmit ? linkBox.requestSubmit() : linkBox.onsubmit(new Event("submit"));
+    q("ytList").replaceChildren();
+    q("ytNote").textContent = "";
+    q("ytQuery").value = "";
+    q("ytForm").scrollIntoView({ block: "end" });
+    window.scrollTo(0, 0);
+  };
+  return b;
+}
+function recent() {
+  const list = store();
+  if (!list.length || q("ytList").childElementCount) return;
+  q("ytNote").textContent = "Pichhle dekhe hue:";
+  q("ytList").replaceChildren(...list.map(card));
+}
+q("ytQuery").onfocus = recent;
+
+function help(reason) {
+  const link = document.createElement("a");
+  link.href = "https://console.cloud.google.com/apis/library/youtube.googleapis.com?project=rynox-f7e53";
+  link.target = "_blank";
+  link.textContent = "Ye link kholo";
+  q("ytNote").replaceChildren("Search ek baar chalu karna hoga: ", link, " aur ENABLE dabao. (" + reason + ")");
+}
+q("ytForm").onsubmit = async e => {
+  e.preventDefault();
+  const words = q("ytQuery").value.trim();
+  if (!words) return;
+  q("ytNote").textContent = "Khoj raha hu…";
+  q("ytList").replaceChildren();
+  try {
+    const url = "https://www.googleapis.com/youtube/v3/search?" + new URLSearchParams({ part: "snippet", type: "video", maxResults: "12",
+      videoEmbeddable: "true", safeSearch: "moderate", q: words, key: getApp().options.apiKey });
+    const res = await fetch(url), body = await res.json();
+    if (!res.ok) {
+      const why = body.error?.errors?.[0]?.reason || "";
+      if (/quota|rateLimit/i.test(why)) return q("ytNote").textContent = "Aaj ki search limit khatam. Kal chalegi, tab tak link paste karo.";
+      return help((body.error?.message || "error").slice(0, 160));
+    }
+    q("ytNote").textContent = body.items.length ? "Video par tap karo, dono ke phone me chalega" : "Kuchh nahi mila";
+    q("ytList").replaceChildren(...body.items.map(i => card({ id: i.id.videoId, title: plain(i.snippet.title), by: plain(i.snippet.channelTitle) })));
+  } catch (err) { q("ytNote").textContent = "Net check karo: " + err.message; }
+};
 </script>
 </body>
 </html>
