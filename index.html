@@ -1518,6 +1518,40 @@ q("wload").onsubmit = e => {
   publish({ v, playing: true, t: 0 });
   q("wlink").value = "";
 };
+// YouTube app me "Share → RYNOX" dabane par video yahan lag jati hai
+let sharing = false;
+async function playShared(text) {
+  const link = text.match(/https?:\/\/\S+/)?.[0] || "";
+  const v = /youtu\.?be/.test(link) && videoId(link);
+  if (!v) return alert("Ye YouTube video ka link nahi hai");
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  go("watch");
+  say("Video lag rahi hai…");
+  // app abhi khuli ho to login wapas aane do
+  let uid = null;
+  for (let i = 0; i < 40 && !uid; i++) {
+    try { uid = window.myUid(); } catch { await wait(250); }
+  }
+  if (!uid) return say("Pehle Chat tab me login karo, fir dobara Share karo");
+  if (!room) await createWatch();
+  for (let i = 0; i < 40 && !(room && state); i++) await wait(250);
+  if (!room || !state) return say("Room nahi ban paya, net check karo");
+  say("Room code: " + room.code);
+  publish({ v, playing: true, t: 0 });
+}
+window.checkShared = async () => {
+  if (sharing) return;
+  const text = window.RynoxApp?.takeShared?.();
+  if (!text) return;
+  sharing = true;
+  try { await playShared(text); } finally { sharing = false; }
+};
+if (window.RynoxApp?.takeShared) {
+  q("wroom").querySelector("#wload").insertAdjacentHTML("beforebegin",
+    `<a href="https://www.youtube.com/" style="display:block;text-align:center;margin:10px 0;padding:12px;border-radius:14px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none">▶️ YouTube kholo</a>
+     <p style="margin:0 0 10px;font-size:13px;color:#c4b5fd">YouTube me video par <b>Share → RYNOX</b> dabao</p>`);
+  setTimeout(window.checkShared, 300);
+}
 q("wplay").onclick = () => publish({ playing: true });
 q("wpause").onclick = () => publish({ playing: false });
 q("wback").onclick = () => publish({ t: Math.max(0, (player?.getCurrentTime?.() || 0) - 10) });
@@ -5057,7 +5091,8 @@ function help(reason) {
   link.href = "https://console.cloud.google.com/apis/library/youtube.googleapis.com?project=rynox-f7e53";
   link.target = "_blank";
   link.textContent = "Ye link kholo";
-  q("ytNote").replaceChildren("Search ek baar chalu karna hoga: ", link, " aur ENABLE dabao. (" + reason + ")");
+  if (window.RynoxApp?.takeShared) q("ytNote").textContent = "Yahan list abhi band hai. YouTube kholo aur video par Share → RYNOX dabao 👆";
+  else q("ytNote").replaceChildren("Search ek baar chalu karna hoga: ", link, " aur ENABLE dabao. (" + reason + ")");
 }
 // YouTube se list laao; dikkat ho to wajah screen par likho
 async function youtube(what, params) {
