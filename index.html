@@ -905,6 +905,7 @@ function openChat(uid, name) {
     if (from === me.uid) info.appendChild(document.createElement("span")).className = "tick";
     bubble.className = from !== me.uid ? "them" : "";
     Object.assign(bubble.dataset, { key, t: time || Date.now() });
+    if (window.outbox?.has(key)) bubble.classList.add("wait");
     if (text === MISS) bubble.dataset.miss = "1";
     let tapped = 0;
     bubble.onclick = e => {
@@ -920,7 +921,20 @@ function openChat(uid, name) {
       $("msgMenu").classList.remove("hide");
     };
   };
-  const path = query(at(chatPath(uid)), limitToLast(200));
+  // phone me rakhe message pehle dikhao, net wale baad me unhi ko update karenge
+  const cachePath = chatPath(uid);
+  for (const [key, m] of window.chatCache?.load(cachePath) || []) fill(key, m);
+  $("dmList").scrollTop = $("dmList").scrollHeight;
+  if (window.chatFor !== uid) { window.chatFor = uid; window.chatLimit = 60; }
+  const limit = window.chatLimit;
+  let older = $("older");
+  if (!older) {
+    $("dmList").insertAdjacentHTML("beforebegin", `<button type="button" id="older" class="hide">⬆️ Purane message dikhao</button>`);
+    older = $("older");
+  }
+  older.classList.add("hide");
+  older.onclick = () => { window.chatLimit += 100; openChat(uid, name); };
+  const path = query(at(chatPath(uid)), limitToLast(limit));
   const fail = e => $("dmList").textContent = "Error: " + e.message;
   const opened = Date.now();
   let firstTyping = true;
@@ -928,13 +942,21 @@ function openChat(uid, name) {
     onChildAdded(path, snap => {
       const m = snap.val();
       fill(snap.key, m);
-      // purana message wapas aaye to sabse upar
-      const before = +bubbles[snap.key].dataset.t, top = $("dmList").querySelector("div[data-t]");
-      if (top && before < +top.dataset.t) top.before(bubbles[snap.key]);
+      // time ke hisaab se sahi jagah par
+      const bubble = bubbles[snap.key], t = +bubble.dataset.t;
+      const later = [...$("dmList").querySelectorAll("div[data-t]")].find(d => d !== bubble && +d.dataset.t > t);
+      if (later) later.before(bubble);
       else $("dmList").scrollTop = $("dmList").scrollHeight;
       if (m.text === MISS && m.from !== me.uid && Date.now() - opened > 1500) hearts();
       if (m.from === uid) { typingNow = false; showStatus(); }
       paintTicks(); paintReacts(); markRead();
+    }, fail),
+    onValue(path, snap => {
+      const all = snap.val() || {};
+      // jo message delete ho chuke, wo cache se bhi hatao
+      for (const key in bubbles) if (!all[key]) { bubbles[key].remove(); delete bubbles[key]; }
+      window.chatCache?.save(cachePath, all);
+      older.classList.toggle("hide", Object.keys(all).length < limit);
     }, fail),
     onChildChanged(path, snap => { fill(snap.key, snap.val()); paintTicks(); paintReacts(); markRead(); }, fail),
     onChildRemoved(path, snap => {
@@ -1000,9 +1022,7 @@ $("dmForm").onsubmit = e => {
     $("dmMsg").value = "";
     return setReply("");
   }
-  push(at(chatPath(friend)), { from: me.uid, text, time: serverTimestamp(), ...(replyTo && { reply: replyTo }) })
-    .catch(err => $("dmList").textContent = "Error: " + err.message);
-  window.notify?.(friend);
+  window.outbox.send(chatPath(friend), { from: me.uid, text, time: serverTimestamp(), ...(replyTo && { reply: replyTo }) }, friend);
   typing(false);
   $("dmMsg").value = "";
   setReply("");
@@ -1015,9 +1035,7 @@ $("missBtn").onclick = () => {
   if (!friend || $("missBtn").disabled) return;
   $("missBtn").disabled = true;
   setTimeout(() => $("missBtn").disabled = false, 5000);
-  push(at(chatPath(friend)), { from: me.uid, text: MISS, time: serverTimestamp() })
-    .catch(err => alert("Nahi gaya: " + err.message));
-  window.notify?.(friend);
+  window.outbox.send(chatPath(friend), { from: me.uid, text: MISS, time: serverTimestamp() }, friend);
   hearts();
 };
 $("dmForm").insertAdjacentHTML("beforebegin", `<div id="quick">${["❤️", "😂", "😘", "🥺", "😍", "👍", "😭", "🔥"].map(e => `<button type="button">${e}</button>`).join("")}</div>`);
@@ -1049,6 +1067,7 @@ $("mDelete").onclick = () => {
   const { path, message } = picked;
   closeMenu();
   if (!confirm("Ye message sabke liye delete karein?")) return;
+  window.outbox?.drop(path);
   if (message?.video) window.dropVideo?.(message); // video ki jagah bhi khali karo
   remove(at(path)).catch(err => alert("Delete nahi hua: " + err.message));
 };
@@ -2709,13 +2728,13 @@ q("photoInput").onchange = async () => {
   if (!file || !path) return;
   try {
     const image = await createImageBitmap(file);
-    const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+    const scale = Math.min(1, 1080 / Math.max(image.width, image.height));
     const canvas = el("canvas");
     canvas.width = image.width * scale;
     canvas.height = image.height * scale;
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    let quality = 0.82, data = canvas.toDataURL("image/jpeg", quality);
-    while (data.length > 690000 && quality > 0.35) data = canvas.toDataURL("image/jpeg", quality -= 0.12);
+    let quality = 0.78, data = canvas.toDataURL("image/jpeg", quality);
+    while (data.length > 220000 && quality > 0.45) data = canvas.toDataURL("image/jpeg", quality -= 0.11);
     sendMedia(path, "📷 Photo", data);
   } catch { alert("Ye photo nahi khul rahi"); }
 };
@@ -5581,7 +5600,7 @@ import { getDatabase, ref, get, set, push, remove, serverTimestamp } from "https
 const q = id => document.getElementById(id);
 const db = getDatabase(getApp());
 const at = path => ref(db, path);
-const MB = 1024 * 1024, LIMIT = 8 * MB, PART = 500000;
+const MB = 1024 * 1024, LIMIT = 8 * MB, PART = 200000;
 
 document.head.insertAdjacentHTML("beforeend", `<style>
   #viewer{position:fixed;inset:0;z-index:90;background:#000;display:flex;align-items:center;justify-content:center;touch-action:none;overflow:hidden}
@@ -5767,6 +5786,87 @@ q("videoInput").onchange = async () => {
   note("");
   busy = false;
 };
+</script>
+<script type="module">
+/* ---------- Slow network: outbox, chat cache, turant reconnect ---------- */
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import * as D from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const db = D.getDatabase(getApp());
+const OUT = "rynoxOut", CHAT = "rynoxChat:";
+const read = (k, empty) => { try { return JSON.parse(localStorage.getItem(k)) || empty; } catch { return empty; } };
+const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const flying = new Set();
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #dmList .wait .tick{font-size:0!important}
+  #dmList .wait .tick::after{content:" 🕓";font-size:11px}
+  #netBar{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:80;padding:6px 14px;border-radius:20px;background:#3b2a06;border:1px solid #f59e0b;color:#fde68a;font-size:12px;white-space:nowrap;pointer-events:none}
+  #netBar.hide{display:none}
+  #older{display:block;margin:4px auto;padding:6px 14px;border-radius:20px;border:1px solid #7dd3fc55;background:#161a36;color:#c4b5fd;font-size:12px}
+  #older.hide{display:none}
+</style>`);
+
+// message pehle phone me likha jata hai, server tak pahunchne par hi hatta hai
+const queue = () => read(OUT, []);
+const drop = path => keep(OUT, queue().filter(item => item.path !== path));
+function deliver(item) {
+  if (flying.has(item.path)) return;
+  flying.add(item.path);
+  D.set(D.ref(db, item.path), item.value).then(() => {
+    flying.delete(item.path);
+    drop(item.path);
+    const key = item.path.split("/").pop();
+    document.querySelector(`#dmList [data-key="${key}"]`)?.classList.remove("wait");
+    window.notify?.(item.to); // dost ko notification tabhi jab message pahunch jaye
+  }, error => {
+    flying.delete(item.path);
+    drop(item.path);
+    alert("Message nahi gaya: " + error.message);
+  });
+}
+window.outbox = {
+  send(chat, value, to) {
+    const item = { path: chat + "/" + D.push(D.ref(db, chat)).key, value, to };
+    keep(OUT, [...queue(), item]);
+    deliver(item);
+  },
+  has: key => queue().some(item => item.path.endsWith("/" + key)),
+  drop,
+  flush() {
+    let me;
+    try { me = window.myUid(); } catch { return; }
+    queue().filter(item => item.value.from === me).forEach(deliver);
+  }
+};
+
+// pichhle 30 message phone me, taaki chat turant khule
+window.chatCache = {
+  load: chat => Object.entries(read(CHAT + chat, {})),
+  save(chat, all) {
+    const last = Object.entries(all).slice(-30).map(([key, m]) =>
+      [key, { from: m.from, time: m.time, reply: m.reply, edited: m.edited, text: m.text }]);
+    keep(CHAT + chat, Object.fromEntries(last));
+  }
+};
+
+document.body.insertAdjacentHTML("beforeend", `<div id="netBar" class="hide">📶 Net slow ya band hai · message apne aap jayega</div>`);
+const bar = document.getElementById("netBar");
+let connected = false, timer;
+D.onValue(D.ref(db, ".info/connected"), snap => {
+  connected = snap.val() === true;
+  clearTimeout(timer);
+  if (connected) { bar.classList.add("hide"); window.outbox.flush(); }
+  else timer = setTimeout(() => bar.classList.remove("hide"), 4000);
+});
+// net wapas aate hi ya app kholte hi dobara judo, intezaar nahi
+const retry = () => {
+  if (!connected && D.goOnline) { D.goOffline(db); D.goOnline(db); }
+  setTimeout(window.outbox.flush, 500);
+};
+addEventListener("online", retry);
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && retry());
+setTimeout(window.outbox.flush, 2500);
 </script>
 </body>
 </html>
